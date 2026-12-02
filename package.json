@@ -1,0 +1,13 @@
+{
+  "name": "superamigo-asistido",
+  "version": "1.0.0",
+  "description": "Vista Picker, videollamada y sincronización en tiempo real para SuperAmigo",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuperAmigo · Compra asistida en vivo</title>
+  <link rel="stylesheet" href="asistido.css">
+</head>
+<body>
+  <header class="a-top">
+    <div class="a-top-row">
+      <div class="a-brand">
+        <span class="a-ico" aria-hidden="true">🤝</span>
+        <div>
+          <strong>SuperAmigo Asistido</strong>
+          <small>Compre junto a un asistente en el supermercado</small>
+        </div>
+      </div>
+
+      <div class="a-tools">
+        <button class="a-tool" id="a-font-down" aria-label="Letra más pequeña">A−</button>
+        <button class="a-tool" id="a-font-up" aria-label="Letra más grande">A+</button>
+        <button class="a-tool" id="a-contrast" aria-pressed="false">◐ Contraste</button>
+        <a class="a-tool" href="index.html">🛒 Tienda normal</a>
+        <a class="a-tool" id="to-picker" href="picker.html">📦 Ir a Vista Picker</a>
+      </div>
+    </div>
+  </header>
+
+  <div id="a-toast" class="a-toast" role="status" aria-live="polite"></div>
+
+  <main class="a-main">
+    <section class="a-card room-bar">
+      <div class="room-info">
+        <span id="a-sync-badge" class="pill">⚪ Conectando…</span>
+        <span id="peer-badge" class="pill">⏳ Esperando a su asistente…</span>
+      </div>
+      <form id="a-room-form" class="room-form">
+        <label for="a-room-input">Código de sala:</label>
+        <input id="a-room-input" type="text" value="SAL-1001" maxlength="16">
+        <button type="submit" class="btn primary">Conectar</button>
+      </form>
+    </section>
+
+    <section id="live-note" class="note-banner" hidden aria-live="polite">
+      <div class="note-content">
+        <strong>💬 Mensaje de su asistente:</strong>
+        <p id="live-note-text"></p>
+      </div>
+      <button id="speak-note" class="btn ghost">🔊 Escuchar</button>
+    </section>
+
+    <div class="a-grid">
+      <!-- VIDEOLLAMADA -->
+      <section class="a-card">
+        <h1>📹 Vea a su asistente en vivo</h1>
+        <p class="muted">🔒 <b>Su cámara NO se enciende:</b> usted verá a su asistente y los productos en el supermercado, pero nadie podrá verlo a usted.</p>
+
+        <div id="a-https-warn" class="warn-box" hidden>
+          ⚠ Para escuchar y hablar por micrófono en celulares o por red, esta página debe abrirse con <b>HTTPS</b> (o en <code>localhost</code>).
+        </div>
+
+        <div class="call-bar">
+          <button id="a-call-start" class="btn primary big">📞 Ver a mi asistente</button>
+          <button id="a-call-mute" class="btn ghost big" hidden>🎤 Silenciar mi voz</button>
+          <button id="a-call-stop" class="btn danger big" hidden>📵 Colgar</button>
+          <details class="provider-opt">
+            <summary>⚙ Opciones de video</summary>
+            <div class="provider-fields">
+              <select id="a-provider" aria-label="Modo de videollamada">
+                <option value="webrtc">Video directo del asistente (Recomendado)</option>
+                <option value="jitsi">Jitsi Meet (meet.jit.si)</option>
+                <option value="ffmuc">Jitsi Alternativo (meet.ffmuc.net)</option>
+                <option value="daily">Daily.co (URL de sala)</option>
+              </select>
+              <input id="a-daily-url" type="url" placeholder="https://su-equipo.daily.co/sala" hidden>
+            </div>
+          </details>
+        </div>
+
+        <div id="a-call-box" class="a-call-box">
+          <div class="a-call-empty">
+            <p>Toque el botón verde <b>📞 Ver a mi asistente</b> para ver la cámara de quien hace su compra.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CARRITO SINCRONIZADO -->
+      <section class="a-card">
+        <div class="cart-head">
+          <h1>🛒 Su carrito en vivo</h1>
+          <strong class="big-total" id="a-total">$0</strong>
+        </div>
+        <p class="muted">Lo que usted o su asistente agreguen aparece aquí al instante.</p>
+
+        <div id="a-cart-list" class="a-cart-list"></div>
+
+        <div class="cart-actions" id="a-cart-actions" hidden>
+          <button id="a-confirm-order" class="btn primary big" style="width:100%">✔ Confirmar pedido asistido</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- AGREGAR PRODUCTOS -->
+    <section class="a-card" style="margin-top:1rem">
+      <h2>➕ ¿Quiere pedir algo más?</h2>
+      <div class="search-row">
+        <label for="a-search" class="sr">Buscar producto para agregar</label>
+        <input id="a-search" type="search" placeholder="Escriba aquí, ej: leche, pan, manzanas…">
+      </div>
+      <div id="a-catalog" class="a-catalog"></div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js" onerror="/* fallback local si no hay servidor Node */"></script>
+  <script src="shared-catalog.js"></script>
+  <script src="realtime.js"></script>
+  <script src="videocall.js"></script>
+  <script src="asistido.js"></script>
+</body>
+</html>

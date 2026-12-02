@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuperAmigo Picker · Escáner y asistencia en vivo</title>
+  <link rel="stylesheet" href="picker.css">
+</head>
+<body>
+  <header class="p-top">
+    <div class="p-top-inner">
+      <div class="p-brand">
+        <span class="p-ico" aria-hidden="true">📦</span>
+        <div>
+          <strong>SuperAmigo · Vista Picker</strong>
+          <small>Selector, escáner y asistencia en tienda</small>
+        </div>
+      </div>
+
+      <div class="p-room">
+        <label for="room-input">Sala:</label>
+        <input id="room-input" type="text" value="SAL-1001" maxlength="16" aria-label="Código de sala">
+        <button id="room-connect" class="p-btn primary">Conectar</button>
+        <button id="copy-client-link" class="p-btn ghost" title="Copiar enlace para el adulto mayor">🔗 Copiar enlace cliente</button>
+      </div>
+
+      <div class="p-links">
+        <span id="sync-badge" class="status-pill">⚪ Conectando…</span>
+        <a class="p-btn ghost" href="asistido.html" id="open-client">👵 Vista Asistida</a>
+        <a class="p-btn ghost" href="index.html">🛒 Tienda original</a>
+      </div>
+    </div>
+  </header>
+
+  <div id="p-toast" class="p-toast" role="status" aria-live="polite"></div>
+
+  <main class="p-main">
+    <!-- COLUMNA IZQUIERDA: ESCÁNER Y CATÁLOGO -->
+    <section class="p-col">
+      <article class="card">
+        <div class="card-head">
+          <h2>📷 Escáner de productos</h2>
+          <span class="tag">EAN-13 / QR</span>
+        </div>
+
+        <div id="https-warn" class="alert warn" hidden>
+          ⚠ Para usar la cámara y el micrófono en celulares/red necesita abrir esta página por <b>HTTPS</b> (o <code>localhost</code>). Mientras tanto puede usar el código manual o los botones rápidos.
+        </div>
+
+        <div class="scanner-box">
+          <div class="cam-wrap" id="cam-wrap" hidden>
+            <video id="scan-video" playsinline muted></video>
+            <div class="scan-line" aria-hidden="true"></div>
+          </div>
+          <div class="row-actions">
+            <button id="btn-cam-scan" class="p-btn primary">📷 Activar escáner con cámara</button>
+            <button id="btn-cam-stop" class="p-btn danger" hidden>⏹ Detener cámara</button>
+          </div>
+          <p id="scan-support-msg" class="muted"></p>
+        </div>
+
+        <form id="ean-form" class="ean-form">
+          <label for="ean-input">Código de barras (o lector USB):</label>
+          <div class="ean-row">
+            <input id="ean-input" type="text" placeholder="Ej: 7801000000006" autocomplete="off">
+            <button type="submit" class="p-btn primary">➕ Escanear</button>
+          </div>
+        </form>
+
+        <div class="quick-scans">
+          <span class="muted">Escaneo rápido de prueba:</span>
+          <button class="chip" data-ean="7801000000006">🥛 Leche (…0006)</button>
+          <button class="chip" data-ean="7801000000010">🥖 Pan (…0010)</button>
+          <button class="chip" data-ean="7801000000001">🍎 Manzanas (…0001)</button>
+          <button class="chip" data-ean="7801000000007">🥚 Huevos (…0007)</button>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>🏪 Selector manual de productos</h2>
+        </div>
+        <div class="catalog-tools">
+          <input id="cat-search" type="search" placeholder="Buscar producto por nombre o código…">
+          <select id="cat-filter" aria-label="Filtrar por sección"></select>
+        </div>
+        <div id="picker-catalog" class="catalog-list"></div>
+      </article>
+    </section>
+
+    <!-- COLUMNA DERECHA: VIDEOLLAMADA + PEDIDO SINCRONIZADO -->
+    <section class="p-col">
+      <article class="card">
+        <div class="card-head">
+          <h2>📹 Transmisión de cámara al Adulto Mayor</h2>
+          <span id="call-badge" class="tag">En espera</span>
+        </div>
+
+        <p class="muted">🔒 <b>Privacidad:</b> solo se activa <b>su cámara</b>. Usted únicamente ve lo que está transmitiendo y escucha al adulto mayor (no ve su cámara).</p>
+
+        <div class="call-controls">
+          <select id="call-provider" aria-label="Modo de videollamada">
+            <option value="webrtc">Cámara directa (Solo Picker · Recomendado)</option>
+            <option value="jitsi">Jitsi Meet (meet.jit.si)</option>
+            <option value="ffmuc">Jitsi Alternativo (meet.ffmuc.net)</option>
+            <option value="daily">Daily.co (URL de sala)</option>
+          </select>
+          <input id="daily-url" type="url" placeholder="https://su-equipo.daily.co/sala" hidden>
+          <button id="btn-call-start" class="p-btn primary">📞 Transmitir cámara</button>
+          <button id="btn-call-switch" class="p-btn ghost" hidden>🔄 Cambiar cámara</button>
+          <button id="btn-call-mute" class="p-btn ghost" hidden>🎤 Silenciar</button>
+          <button id="btn-call-stop" class="p-btn danger" hidden>📵 Detener</button>
+        </div>
+
+        <div id="picker-call-box" class="call-box">
+          <div class="call-placeholder">
+            <p>Aquí verá únicamente <b>su propia transmisión</b>.<br>Toque <b>📞 Transmitir cámara</b> para que el adulto mayor pueda verlo.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>🛒 Pedido sincronizado en vivo</h2>
+          <strong id="order-total">$0</strong>
+        </div>
+
+        <div id="order-list" class="order-list"></div>
+
+        <div class="note-box">
+          <h3>💬 Enviar aviso al adulto mayor</h3>
+          <div class="quick-notes">
+            <button class="chip" data-note="👋 Estoy revisando sus productos en el pasillo.">👋 En pasillo</button>
+            <button class="chip" data-note="✅ Ya tengo casi todo listo en el canasto.">✅ Casi listo</button>
+            <button class="chip" data-note="💳 Voy camino a la caja para finalizar.">💳 Camino a caja</button>
+          </div>
+          <form id="note-form" class="ean-row">
+            <input id="note-input" type="text" placeholder="Escriba un mensaje corto para mostrar en su pantalla…">
+            <button type="submit" class="p-btn ghost">Enviar</button>
+          </form>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <!-- MODAL DE REEMPLAZO -->
+  <div id="rep-modal" class="p-modal" hidden>
+    <div class="p-modal-box" role="dialog" aria-modal="true" aria-labelledby="rep-title">
+      <h2 id="rep-title">🔄 Proponer reemplazo</h2>
+      <p id="rep-desc"></p>
+      <label for="rep-select">Elija el producto alternativo:</label>
+      <select id="rep-select"></select>
+      <div class="row-actions" style="margin-top:1rem">
+        <button id="rep-cancel" class="p-btn ghost">Cancelar</button>
+        <button id="rep-send" class="p-btn primary">Enviar propuesta en vivo</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js" onerror="/* fallback local si no hay servidor Node */"></script>
+  <script src="shared-catalog.js"></script>
+  <script src="realtime.js"></script>
+  <script src="videocall.js"></script>
+  <script src="picker.js"></script>
+</body>
+</html>

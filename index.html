@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuperAmigo · Su supermercado en línea, paso a paso</title>
+  <meta name="description" content="Supermercado en línea con guía paso a paso para personas mayores.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <header class="top" id="top">
+    <div class="top-row">
+      <button class="brand" data-go="shop" aria-label="SuperAmigo, volver al inicio">
+        <span class="brand-ico" aria-hidden="true">🛒</span>
+        <span><strong>SuperAmigo</strong><small>Su supermercado de confianza</small></span>
+      </button>
+
+      <div class="tools" role="group" aria-label="Herramientas de accesibilidad y ayuda">
+        <button class="tool" id="font-down" aria-label="Hacer la letra más pequeña">A−</button>
+        <button class="tool" id="font-up" aria-label="Hacer la letra más grande">A+</button>
+        <button class="tool" id="contrast" aria-pressed="false">◐ Contraste</button>
+        <button class="tool help" id="help-btn">❓ Ayuda paso a paso</button>
+      </div>
+
+      <button class="cart-btn" id="cart-btn" data-go="cart" aria-label="Ver mi carrito">
+        <span class="cart-ico" aria-hidden="true">🛒</span>
+        <span class="cart-txt">Mi carrito<small id="cart-summary">Vacío</small></span>
+        <span class="badge" id="cart-count" aria-hidden="true">0</span>
+      </button>
+    </div>
+
+    <ol class="strip" id="strip" aria-label="Pasos de la compra">
+      <li data-s="1"><span>1</span> Buscar y agregar</li>
+      <li data-s="2"><span>2</span> Revisar mi carrito</li>
+      <li data-s="3"><span>3</span> Pagar</li>
+    </ol>
+  </header>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main id="main" tabindex="-1">
+    <!-- ============ TIENDA ============ -->
+    <section id="view-shop" class="view">
+      <div class="tip"
+        data-tip="Escriba lo que busca (por ejemplo: <b>leche</b>) o elija una sección. Luego toque el botón verde <b>Agregar</b>.">
+      </div>
+
+      <h1 class="h1">¿Qué necesita hoy?</h1>
+
+      <form id="search-form" class="search" role="search" autocomplete="off">
+        <label for="search" class="sr">Buscar productos</label>
+        <input id="search" type="search" placeholder="Escriba aquí, ej: pan, leche, arroz…" enterkeyhint="search">
+        <button type="submit" class="btn primary">🔍 Buscar</button>
+      </form>
+
+      <h2 class="h2">Elija una sección</h2>
+      <div id="categories" class="cats" role="group" aria-label="Secciones del supermercado"></div>
+
+      <div class="list-head">
+        <h2 class="h2" id="list-title">Todos los productos</h2>
+        <button class="btn ghost" id="clear-filter" hidden>✖ Ver todos los productos</button>
+      </div>
+      <div id="grid" class="grid" aria-live="polite"></div>
+      <p id="no-results" class="empty" hidden>
+        😕 No encontramos productos con esa búsqueda.<br>
+        <button class="btn primary" id="no-results-btn">Ver todos los productos</button>
+      </p>
+
+      <div class="floating-cart" id="floating-cart" hidden>
+        <button class="btn primary big" data-go="cart">🛒 Ver mi carrito (<span id="fc-count">0</span>) · <span
+            id="fc-total"></span></button>
+      </div>
+    </section>
+
+    <!-- ============ CARRITO ============ -->
+    <section id="view-cart" class="view" hidden>
+      <div class="tip"
+        data-tip="Aquí están sus productos. Use <b>＋</b> y <b>−</b> para cambiar cuántos quiere. Cuando termine, toque <b>Ir a pagar</b>.">
+      </div>
+      <h1 class="h1" tabindex="-1" id="cart-title">🛒 Mi carrito</h1>
+      <div id="cart-content"></div>
+    </section>
+
+    <!-- ============ PAGO ============ -->
+    <section id="view-checkout" class="view" hidden>
+      <h1 class="h1" tabindex="-1" id="checkout-title">Pagar mi compra</h1>
+      <ol class="stepper" id="stepper" aria-label="Pasos del pago"></ol>
+      <div class="co-layout">
+        <div id="checkout-content"></div>
+        <aside class="summary" id="checkout-summary" aria-label="Resumen de la compra"></aside>
+      </div>
+    </section>
+
+    <!-- ============ LISTO ============ -->
+    <section id="view-done" class="view" hidden>
+      <div class="done">
+        <div class="done-ico" aria-hidden="true">🎉</div>
+        <h1 class="h1" tabindex="-1" id="done-title">¡Gracias por su compra!</h1>
+        <p class="lead" id="done-text"></p>
+        <div class="done-box" id="done-box"></div>
+        <div class="row-btns">
+          <button class="btn ghost" id="print-btn">🖨 Imprimir comprobante</button>
+          <button class="btn primary big" id="new-order">🏠 Volver a la tienda</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p><strong>SuperAmigo</strong> · Prototipo de simulación. Los pagos y pedidos de esta página <u>no son reales</u>.
+    </p>
+    <p>¿Necesita ayuda? Toque el botón <b>❓ Ayuda paso a paso</b> en cualquier momento.</p>
+  </footer>
+
+  <!-- ============ GUÍA PASO A PASO ============ -->
+  <div id="tour-dim" class="tour-dim" hidden></div>
+  <div id="tour-blockers" class="tour-blockers" hidden>
+    <div id="blk-t"></div>
+    <div id="blk-b"></div>
+    <div id="blk-l"></div>
+    <div id="blk-r"></div>
+  </div>
+  <div id="spot" class="spot" hidden></div>
+  <section id="tour-card" class="tour-card" role="dialog" aria-live="polite" aria-labelledby="tour-title" hidden>
+    <div class="tour-top">
+      <span id="tour-count" class="tour-count"></span>
+      <button class="link" id="tour-exit">✖ Salir de la guía</button>
+    </div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+    <div id="tour-status" class="tour-status" hidden></div>
+    <div class="dots" id="tour-dots" aria-hidden="true"></div>
+    <div class="tour-btns">
+      <button class="btn ghost" id="tour-prev">◀ Anterior</button>
+      <button class="btn ghost" id="tour-speak">🔊 Escuchar</button>
+      <button class="btn primary big" id="tour-next">Siguiente ▶</button>
+    </div>
+  </section>
+
+  <!-- ============ DIÁLOGO DE CONFIRMACIÓN ============ -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="modal-title">
+      <h2 id="modal-title"></h2>
+      <p id="modal-text"></p>
+      <div class="row-btns">
+        <button class="btn ghost big" id="modal-no"></button>
+        <button class="btn danger big" id="modal-yes"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
