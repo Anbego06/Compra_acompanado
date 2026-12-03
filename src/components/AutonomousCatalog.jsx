@@ -1,6 +1,6 @@
-import { Check, Compass, Minus, PhoneCall, Plus, ShoppingCart } from 'lucide-react';
+import { Check, Compass, Minus, PhoneCall, Plus, ShoppingCart, Star } from 'lucide-react';
 import { formatCLP, SHOPPING_MODES } from '../constants/appConfig';
-import { FAVORITES_PRODUCTS, FEATURED_CATALOG } from '../data/products';
+import { FEATURED_CATALOG } from '../data/products';
 import { useShoppingSession } from '../hooks/useShoppingSession';
 import { ProductVisual } from './ProductVisual';
 import { CartView } from './CartView';
@@ -13,12 +13,16 @@ import { CartView } from './CartView';
 export function AutonomousCatalog() {
   const {
     cart,
+    savedProducts,
+    currentUser,
     totalItems,
     totalAmount,
     isInCart,
     addToCart,
     updateQuantity,
     removeFromCart,
+    toggleSavedProduct,
+    isSavedProduct,
     openFullCart,
     selectShoppingMode,
   } = useShoppingSession();
@@ -76,19 +80,23 @@ export function AutonomousCatalog() {
       <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5">
         <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start">
           <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-7">
-            {/* Bloque 1: Tus productos de siempre (4 básicos chilenos) */}
+            {/* Bloque 1: Productos guardados del usuario (o básicos si no inició sesión) */}
             <section aria-labelledby="favoritos-rapidos-titulo" className="flex flex-col gap-3">
-              <div>
-                <h2 id="favoritos-rapidos-titulo" className="text-2xl font-extrabold text-[#0F172A]">
-                  Tus productos de la compra anterior
-                </h2>
-                <p className="text-lg text-slate-700">
-                  Agrégalos con un solo toque para ahorrar tiempo.
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 id="favoritos-rapidos-titulo" className="text-2xl font-extrabold text-[#0F172A]">
+                    {currentUser ? 'Tus productos guardados' : 'Tus productos de la compra anterior'}
+                  </h2>
+                  <p className="text-lg text-slate-700">
+                    {currentUser
+                      ? `Cargados desde tu cuenta (${currentUser.fullName.split(' ')[0]}). Agrégalos con un solo toque.`
+                      : 'Agrégalos con un solo toque o inicia sesión para guardar tus propios favoritos.'}
+                  </p>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {FAVORITES_PRODUCTS.map((product) => {
+                {savedProducts.map((product) => {
                   const added = isInCart(product.id);
                   return (
                     <article
@@ -157,6 +165,7 @@ export function AutonomousCatalog() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {FEATURED_CATALOG.map((product) => {
                   const qty = getProductQty(product.id);
+                  const saved = isSavedProduct(product.id);
                   return (
                     <article
                       key={product.id}
@@ -183,6 +192,23 @@ export function AutonomousCatalog() {
                           </p>
                         </div>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleSavedProduct(product.id)}
+                        aria-pressed={saved}
+                        className={`inline-flex items-center justify-center gap-2 w-full min-h-[48px] px-3 rounded-xl border-2 text-base font-extrabold transition-colors ${
+                          saved
+                            ? 'bg-amber-100 hover:bg-amber-200 text-[#0F172A] border-amber-700'
+                            : 'bg-[#F8FAFC] hover:bg-slate-200 text-[#0F172A] border-slate-400'
+                        }`}
+                      >
+                        <Star
+                          className={`w-5 h-5 shrink-0 ${saved ? 'fill-amber-500 text-amber-700' : 'text-slate-600'}`}
+                          aria-hidden="true"
+                        />
+                        <span>{saved ? 'Guardado en mi cuenta' : 'Guardar en mis productos'}</span>
+                      </button>
 
                       {qty === 0 ? (
                         <button

@@ -36,9 +36,25 @@ export async function initDatabase() {
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'cliente' CHECK (role IN ('cliente', 'picker')),
         default_room TEXT NOT NULL DEFAULT 'SAL-1001',
+        phone TEXT NOT NULL DEFAULT '',
+        address TEXT NOT NULL DEFAULT '',
+        delivery_method TEXT NOT NULL DEFAULT 'delivery',
+        time_slot TEXT NOT NULL DEFAULT 'Mañana (09:00 a 12:00 hrs)',
+        payment_method TEXT NOT NULL DEFAULT 'Efectivo al recibir el pedido',
+        saved_product_ids JSONB NOT NULL DEFAULT '["6","11","1","17"]'::jsonb,
+        saved_cart JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+
+    // Migración segura para bases Neon ya creadas anteriormente
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT NOT NULL DEFAULT '';`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS delivery_method TEXT NOT NULL DEFAULT 'delivery';`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS time_slot TEXT NOT NULL DEFAULT 'Mañana (09:00 a 12:00 hrs)';`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'Efectivo al recibir el pedido';`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS saved_product_ids JSONB NOT NULL DEFAULT '["6","11","1","17"]'::jsonb;`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS saved_cart JSONB NOT NULL DEFAULT '{}'::jsonb;`);
 
     await pool.query(`
       CREATE INDEX IF NOT EXISTS idx_users_email ON users (LOWER(email));
@@ -136,6 +152,13 @@ export function toPublicUser(row) {
     email: row.email,
     role: row.role,
     defaultRoom: row.default_room || 'SAL-1001',
+    phone: row.phone || '',
+    address: row.address || '',
+    deliveryMethod: row.delivery_method === 'pickup' ? 'pickup' : 'delivery',
+    timeSlot: row.time_slot || 'Mañana (09:00 a 12:00 hrs)',
+    paymentMethod: row.payment_method || 'Efectivo al recibir el pedido',
+    savedProductIds: Array.isArray(row.saved_product_ids) ? row.saved_product_ids.map(String) : ['6', '11', '1', '17'],
+    savedCart: row.saved_cart && typeof row.saved_cart === 'object' ? row.saved_cart : {},
     createdAt: row.created_at,
   };
 }

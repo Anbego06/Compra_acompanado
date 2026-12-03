@@ -55,11 +55,14 @@ const TIME_SLOTS = [
 export function EasyGuidedShop() {
   const {
     cart,
+    savedProducts,
+    currentUser,
     totalItems,
     totalAmount,
     addToCart,
     updateQuantity,
     removeFromCart,
+    rememberPurchasedProducts,
     resetSessionAfterOrder,
   } = useShoppingSession();
 
@@ -70,7 +73,7 @@ export function EasyGuidedShop() {
   const [activeCategory, setActiveCategory] = useState('todos');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Datos Paso 3 (Entrega)
+  // Datos Paso 3 (Entrega) — se autocompletan si el usuario inició sesión con su cuenta Neon
   const [deliveryMethod, setDeliveryMethod] = useState('delivery'); // 'delivery' | 'pickup'
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -82,12 +85,22 @@ export function EasyGuidedShop() {
   const [paymentMethod, setPaymentMethod] = useState('Efectivo al recibir el pedido');
   const [demoCardFilled, setDemoCardFilled] = useState(false);
 
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'cliente') return;
+    if (currentUser.fullName) setCustomerName(currentUser.fullName);
+    if (currentUser.phone) setCustomerPhone(currentUser.phone);
+    if (currentUser.address) setCustomerAddress(currentUser.address);
+    if (currentUser.deliveryMethod) setDeliveryMethod(currentUser.deliveryMethod);
+    if (currentUser.timeSlot) setTimeSlot(currentUser.timeSlot);
+    if (currentUser.paymentMethod) setPaymentMethod(currentUser.paymentMethod);
+  }, [currentUser]);
+
   // Confirmación Paso 5
   const [orderCode, setOrderCode] = useState('');
 
-  // Controles de accesibilidad y guía animada
+  // Controles de accesibilidad y guía animada (cursor guiado desactivado al entrar)
   const [voiceEnabled, setVoiceEnabled] = useState(false);
-  const [animationsEnabled, setAnimationsEnabled] = useState(true);
+  const [animationsEnabled, setAnimationsEnabled] = useState(false);
   const [pointerActive, setPointerActive] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
   const [feedbackBanner, setFeedbackBanner] = useState('');
@@ -300,11 +313,16 @@ export function EasyGuidedShop() {
 
   const handleLoadSampleBasket = () => {
     setPointerActive(false);
-    FAVORITES_PRODUCTS.forEach((p) => addToCart(p, 1));
-    showFeedback('Se cargaron 4 productos básicos en tu carro.');
+    const listToLoad = savedProducts && savedProducts.length > 0 ? savedProducts : FAVORITES_PRODUCTS;
+    listToLoad.forEach((p) => addToCart(p, 1));
+    showFeedback(
+      currentUser
+        ? `Se cargaron tus ${listToLoad.length} productos guardados en tu carro.`
+        : `Se cargaron ${listToLoad.length} productos básicos en tu carro.`
+    );
     if (voiceEnabled) {
       speak(
-        'Listo, cargamos 4 productos básicos en tu carro. Ahora toca Siguiente paso, Revisar mi carro.',
+        `Listo, cargamos ${listToLoad.length} productos en tu carro. Ahora toca Siguiente paso, Revisar mi carro.`,
         true
       );
     }
@@ -359,6 +377,8 @@ export function EasyGuidedShop() {
     setPointerActive(false);
     const code = `CP-${Math.floor(1000 + Math.random() * 9000)}`;
     setOrderCode(code);
+    const purchasedIds = cart.map((item) => item.product.id);
+    rememberPurchasedProducts(purchasedIds);
     setStep(5);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (voiceEnabled) {
@@ -638,7 +658,7 @@ export function EasyGuidedShop() {
                   className="inline-flex items-center justify-center gap-2 min-h-[56px] px-4 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1E40AF] border-2 border-[#1E40AF] text-lg font-extrabold transition-colors shrink-0"
                 >
                   <ClipboardList className="w-6 h-6 shrink-0" aria-hidden="true" />
-                  <span>Cargar canasta básica</span>
+                  <span>{currentUser ? 'Cargar mis productos guardados' : 'Cargar canasta básica'}</span>
                 </button>
               </div>
 
@@ -935,6 +955,16 @@ export function EasyGuidedShop() {
                 >
                   <AlertTriangle className="w-7 h-7 text-[#B91C1C] shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="text-lg font-extrabold text-[#0F172A]">{deliveryError}</p>
+                </div>
+              )}
+
+              {/* Aviso si ya vienen cargados desde la cuenta de usuario en Neon */}
+              {currentUser && currentUser.role === 'cliente' && (
+                <div className="rounded-2xl bg-green-50 border-2 border-[#15803D] p-4 flex items-center gap-3">
+                  <CheckCircle2 className="w-7 h-7 text-[#15803D] shrink-0" aria-hidden="true" />
+                  <p className="text-lg font-extrabold text-[#14532D]">
+                    Tus datos de compra ya fueron cargados automáticamente desde tu cuenta ({currentUser.fullName}).
+                  </p>
                 </div>
               )}
 

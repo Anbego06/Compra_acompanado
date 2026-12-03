@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { apiUrl, DEFAULT_ROOM_ID, SHOPPING_MODES } from '../constants/appConfig';
-import { findProductById, MIRROR_DEMO_QUEUE } from '../data/products';
+import { FAVORITES_PRODUCTS, findProductById, MIRROR_DEMO_QUEUE } from '../data/products';
 
 const ShoppingSessionContext = createContext(null);
 const PREFS_KEY = 'comprapaso_a11y_v2';
@@ -140,6 +140,67 @@ export function ShoppingSessionProvider({ children }) {
     }
   }, [fontScale, highContrast]);
 
+  // Usamos sessionStorage para que cada pestaña en localhost:3000 tenga su propia sesión independiente
+  // (ej: una pestaña como Usuario y otra como Picker sin sobrescribirse entre sí)
+  const getAuthToken = useCallback(() => {
+    try {
+      return sessionStorage.getItem(AUTH_TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
+  }, []);
+
+  const persistUserCartToNeon = useCallback(
+    (nextItems) => {
+      const token = getAuthToken();
+      if (!token) return;
+      fetch(apiUrl('/api/user/cart'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ savedCart: nextItems || {} }),
+      }).catch(() => {
+        // Silencioso para no interrumpir la compra
+      });
+    },
+    [getAuthToken]
+  );
+
+  // Helper para enviar el estado actual del carro al servidor / picker.html y a Neon si hay sesión
+  const broadcastRoomState = useCallback(
+    (nextItems, nextNote = assistantNoteRef.current) => {
+      if (syncRef.current) {
+        syncRef.current.sendState({
+          items: nextItems,
+          note: nextNote,
+          updatedAt: Date.now(),
+        });
+      }
+      persistUserCartToNeon(nextItems);
+    },
+    [persistUserCartToNeon]
+  );
+
+  const hydrateClientFromNeon = useCallback((user) => {
+    if (!user || user.role !== 'cliente') return;
+    const savedCart = user.savedCart && typeof user.savedCart === 'object' ? user.savedCart : {};
+    const hasSavedItems = Object.keys(savedCart).length > 0;
+    const currentHasItems = Object.keys(roomItemsRef.current || {}).length > 0;
+
+    if (hasSavedItems && !currentHasItems) {
+      setRoomItems(savedCart);
+      if (syncRef.current) {
+        syncRef.current.sendState({
+          items: savedCart,
+          note: assistantNoteRef.current,
+          updatedAt: Date.now(),
+        });
+      }
+    }
+  }, []);
+
   // Verificar estado de Neon y sesión existente al abrir la página
   const refreshAuthStatus = useCallback(async () => {
     try {
@@ -169,12 +230,7 @@ export function ShoppingSessionProvider({ children }) {
       });
     }
 
-    let token = '';
-    try {
-      token = localStorage.getItem(AUTH_TOKEN_KEY) || '';
-    } catch {
-      token = '';
-    }
+    const token = getAuthToken();
     if (!token) {
       setCurrentUser(null);
       return;
@@ -188,84 +244,218 @@ export function ShoppingSessionProvider({ children }) {
         const meData = await meRes.json();
         if (meData.ok && meData.user) {
           setCurrentUser(meData.user);
+          hydrateClientFromNeon(meData.user);
           return;
         }
       }
       if (meRes.status === 401) {
-        localStorage.removeItem(AUTH_TOKEN_KEY);
+        sessionStorage.removeItem(AUTH_TOKEN_KEY);
         setCurrentUser(null);
       }
     } catch {
       // Mantener modo normal sin interrumpir al adulto mayor
     }
-  }, []);
+  }, [getAuthToken, hydrateClientFromNeon]);
 
   useEffect(() => {
     refreshAuthStatus();
   }, [refreshAuthStatus]);
 
-  const loginWithNeon = useCallback(async ({ email, password }) => {
-    const res = await fetch(apiUrl('/api/auth/login'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      throw new Error(data.error || 'No se pudo iniciar sesión. Verifica el servidor y Neon.');
-    }
+  const loginWithNeon = useCallback(
+    async ({ email, password }) => {
+      const res = await fetch(apiUrl('/api/auth/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'No se pudo iniciar sesión. Verifica el servidor y Neon.');
+      }
 
-    try {
-      localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-    } catch {
-      // Ignorar
-    }
-    setCurrentUser(data.user);
+      try {
+        sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
+      } catch {
+        // Ignorar
+      }
+      setCurrentUser(data.user);
 
-    // Si Neon verifica que es Picker, redirige directo a la vista Picker (manteniendo cámara intacta)
-    if (data.user.role === 'picker') {
-      const target = data.redirectTo || `/picker.html?sala=${encodeURIComponent(data.user.defaultRoom || roomId)}`;
-      window.location.href = target;
+      // Si Neon verifica que es Picker, redirige directo a la vista Picker (manteniendo cámara intacta)
+      if (data.user.role === 'picker') {
+        const target =
+          data.redirectTo || `/picker.html?sala=${encodeURIComponent(data.user.defaultRoom || roomId)}`;
+        window.location.href = target;
+        return data;
+      }
+
+      // Si es cliente normal, restaura sus productos guardados, carro y datos de compra listos
+      hydrateClientFromNeon(data.user);
+      setAuthModalOpen(false);
+      setStatusMessage(
+        `Bienvenido, ${data.user.fullName}. Tus productos guardados y datos de compra ya están listos.`
+      );
       return data;
-    }
+    },
+    [roomId, hydrateClientFromNeon]
+  );
 
-    // Si es cliente normal, cierra el modal y sigue comprando normalmente
-    setAuthModalOpen(false);
-    setStatusMessage(`Bienvenido, ${data.user.fullName}. Puedes seguir comprando normalmente.`);
-    return data;
-  }, [roomId]);
+  const registerWithNeon = useCallback(
+    async ({
+      fullName,
+      email,
+      password,
+      role,
+      pickerCode,
+      defaultRoom,
+      phone,
+      address,
+      deliveryMethod,
+      timeSlot,
+      paymentMethod,
+    }) => {
+      const res = await fetch(apiUrl('/api/auth/register'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName,
+          email,
+          password,
+          role,
+          pickerCode,
+          defaultRoom,
+          phone,
+          address,
+          deliveryMethod,
+          timeSlot,
+          paymentMethod,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'No se pudo crear la cuenta. Verifica el servidor y Neon.');
+      }
 
-  const registerWithNeon = useCallback(async ({ fullName, email, password, role, pickerCode, defaultRoom }) => {
-    const res = await fetch(apiUrl('/api/auth/register'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fullName, email, password, role, pickerCode, defaultRoom }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      throw new Error(data.error || 'No se pudo crear la cuenta. Verifica el servidor y Neon.');
-    }
+      try {
+        sessionStorage.setItem(AUTH_TOKEN_KEY, data.token);
+      } catch {
+        // Ignorar
+      }
+      setCurrentUser(data.user);
 
-    try {
-      localStorage.setItem(AUTH_TOKEN_KEY, data.token);
-    } catch {
-      // Ignorar
-    }
-    setCurrentUser(data.user);
+      if (data.user.role === 'picker') {
+        const target =
+          data.redirectTo || `/picker.html?sala=${encodeURIComponent(data.user.defaultRoom || roomId)}`;
+        window.location.href = target;
+        return data;
+      }
 
-    if (data.user.role === 'picker') {
-      const target = data.redirectTo || `/picker.html?sala=${encodeURIComponent(data.user.defaultRoom || roomId)}`;
-      window.location.href = target;
+      // Si ya tenía productos en el carro antes de registrarse, los guarda en su cuenta nueva
+      if (Object.keys(roomItemsRef.current || {}).length > 0) {
+        persistUserCartToNeon(roomItemsRef.current);
+      }
+      setAuthModalOpen(false);
+      setStatusMessage(
+        `Cuenta creada para ${data.user.fullName}. Tus datos de compra y productos guardados quedaron listos.`
+      );
       return data;
-    }
+    },
+    [roomId, persistUserCartToNeon]
+  );
 
-    setAuthModalOpen(false);
-    setStatusMessage(`Cuenta creada para ${data.user.fullName}. Puedes seguir comprando normalmente.`);
-    return data;
-  }, [roomId]);
+  const updateUserProfile = useCallback(
+    async (profileData) => {
+      const token = getAuthToken();
+      if (!token) throw new Error('Inicia sesión para guardar tus datos.');
+      const res = await fetch(apiUrl('/api/user/profile'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(profileData),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'No se pudieron guardar tus datos en Neon.');
+      }
+      setCurrentUser(data.user);
+      setStatusMessage('Tus datos de compra fueron guardados en tu cuenta.');
+      return data.user;
+    },
+    [getAuthToken]
+  );
+
+  const saveProductIdsToNeon = useCallback(
+    async (nextIds) => {
+      const token = getAuthToken();
+      if (!token) return null;
+      try {
+        const res = await fetch(apiUrl('/api/user/saved-products'), {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ savedProductIds: nextIds }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && data.user) {
+          setCurrentUser(data.user);
+          return data.user;
+        }
+      } catch {
+        // Ignorar
+      }
+      return null;
+    },
+    [getAuthToken]
+  );
+
+  const toggleSavedProduct = useCallback(
+    async (productId) => {
+      if (!currentUser) {
+        setAuthModalOpen(true);
+        return;
+      }
+      const id = String(productId);
+      const currentIds = Array.isArray(currentUser.savedProductIds)
+        ? currentUser.savedProductIds.map(String)
+        : [];
+      const exists = currentIds.includes(id);
+      const nextIds = exists
+        ? currentIds.filter((x) => x !== id)
+        : [id, ...currentIds].slice(0, 20);
+
+      setCurrentUser((prev) => (prev ? { ...prev, savedProductIds: nextIds } : prev));
+      await saveProductIdsToNeon(nextIds);
+      const prod = findProductById(id);
+      if (prod) {
+        setStatusMessage(
+          exists
+            ? `Quitaste ${prod.name} de tus productos guardados.`
+            : `Guardaste ${prod.name} en tus productos favoritos.`
+        );
+      }
+    },
+    [currentUser, saveProductIdsToNeon]
+  );
+
+  const rememberPurchasedProducts = useCallback(
+    async (purchasedIds) => {
+      if (!currentUser || !Array.isArray(purchasedIds) || purchasedIds.length === 0) return;
+      const existing = Array.isArray(currentUser.savedProductIds)
+        ? currentUser.savedProductIds.map(String)
+        : [];
+      const merged = [...new Set([...purchasedIds.map(String), ...existing])].slice(0, 12);
+      setCurrentUser((prev) => (prev ? { ...prev, savedProductIds: merged } : prev));
+      await saveProductIdsToNeon(merged);
+    },
+    [currentUser, saveProductIdsToNeon]
+  );
 
   const logoutAccount = useCallback(() => {
     try {
+      sessionStorage.removeItem(AUTH_TOKEN_KEY);
       localStorage.removeItem(AUTH_TOKEN_KEY);
     } catch {
       // Ignorar
@@ -273,17 +463,6 @@ export function ShoppingSessionProvider({ children }) {
     setCurrentUser(null);
     setAuthModalOpen(false);
     setStatusMessage('Sesión cerrada correctamente.');
-  }, []);
-
-  // Helper para enviar el estado actual del carro al servidor / picker.html
-  const broadcastRoomState = useCallback((nextItems, nextNote = assistantNoteRef.current) => {
-    if (syncRef.current) {
-      syncRef.current.sendState({
-        items: nextItems,
-        note: nextNote,
-        updatedAt: Date.now(),
-      });
-    }
   }, []);
 
   // Conexión en tiempo real usando el módulo `window.SuperSync` del compañero
@@ -557,6 +736,22 @@ export function ShoppingSessionProvider({ children }) {
 
   const cart = useMemo(() => roomItemsToCartArray(roomItems), [roomItems]);
 
+  const savedProducts = useMemo(() => {
+    if (currentUser && Array.isArray(currentUser.savedProductIds) && currentUser.savedProductIds.length > 0) {
+      const resolved = currentUser.savedProductIds.map(findProductById).filter(Boolean);
+      if (resolved.length > 0) return resolved;
+    }
+    return FAVORITES_PRODUCTS;
+  }, [currentUser]);
+
+  const isSavedProduct = useCallback(
+    (productId) => {
+      if (!currentUser || !Array.isArray(currentUser.savedProductIds)) return false;
+      return currentUser.savedProductIds.map(String).includes(String(productId));
+    },
+    [currentUser]
+  );
+
   const totalItems = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart]
@@ -580,6 +775,7 @@ export function ShoppingSessionProvider({ children }) {
       assistantNote,
       isCallActive,
       cart,
+      savedProducts,
       totalItems,
       totalAmount,
       activeMirrorProduct,
@@ -594,6 +790,10 @@ export function ShoppingSessionProvider({ children }) {
       refreshAuthStatus,
       loginWithNeon,
       registerWithNeon,
+      updateUserProfile,
+      toggleSavedProduct,
+      isSavedProduct,
+      rememberPurchasedProducts,
       logoutAccount,
       selectShoppingMode,
       connectRoom,
@@ -626,6 +826,7 @@ export function ShoppingSessionProvider({ children }) {
       assistantNote,
       isCallActive,
       cart,
+      savedProducts,
       totalItems,
       totalAmount,
       activeMirrorProduct,
@@ -636,6 +837,10 @@ export function ShoppingSessionProvider({ children }) {
       refreshAuthStatus,
       loginWithNeon,
       registerWithNeon,
+      updateUserProfile,
+      toggleSavedProduct,
+      isSavedProduct,
+      rememberPurchasedProducts,
       logoutAccount,
       selectShoppingMode,
       connectRoom,

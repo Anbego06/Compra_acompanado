@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Store,
+  UserCheck,
 } from 'lucide-react';
 import { APP_NAME, formatCLP } from '../constants/appConfig';
 import { useShoppingSession } from '../hooks/useShoppingSession';
@@ -19,15 +20,37 @@ import { useShoppingSession } from '../hooks/useShoppingSession';
 export function SimulatedCheckout() {
   const {
     cart,
+    currentUser,
     totalItems,
     totalAmount,
+    rememberPurchasedProducts,
     returnFromCheckout,
     resetSessionAfterOrder,
   } = useShoppingSession();
 
-  const [deliveryMethod, setDeliveryMethod] = useState('delivery'); // 'delivery' | 'pickup'
+  const [deliveryMethod, setDeliveryMethod] = useState(
+    currentUser?.deliveryMethod === 'pickup' ? 'pickup' : 'delivery'
+  ); // 'delivery' | 'pickup'
   const [orderCompleted, setOrderCompleted] = useState(false);
   const [fictitiousOrderCode] = useState(() => `CP-${Math.floor(1000 + Math.random() * 9000)}`);
+
+  useEffect(() => {
+    if (currentUser?.deliveryMethod) {
+      setDeliveryMethod(currentUser.deliveryMethod === 'pickup' ? 'pickup' : 'delivery');
+    }
+  }, [currentUser]);
+
+  const savedAddressDisplay =
+    currentUser?.address?.trim() || 'Av. Los Aromos 452, Providencia';
+  const savedNameDisplay = currentUser?.fullName?.trim() || '';
+  const savedPhoneDisplay = currentUser?.phone?.trim() || '';
+  const savedSlotDisplay = currentUser?.timeSlot?.trim() || 'Mañana (09:00 a 12:00 hrs)';
+
+  const handleConfirmTestPayment = () => {
+    const purchasedIds = cart.map((item) => item.product.id);
+    rememberPurchasedProducts(purchasedIds);
+    setOrderCompleted(true);
+  };
 
   if (orderCompleted) {
     return (
@@ -59,6 +82,12 @@ export function SimulatedCheckout() {
             </div>
 
             <dl className="flex flex-col gap-3 text-lg border-t-2 border-slate-200 pt-4">
+              {savedNameDisplay && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-700 font-bold">Cliente:</dt>
+                  <dd className="font-extrabold text-[#0F172A] text-right">{savedNameDisplay}</dd>
+                </div>
+              )}
               <div className="flex justify-between gap-2">
                 <dt className="text-slate-700 font-bold">Entrega elegida:</dt>
                 <dd className="font-extrabold text-[#0F172A] text-right">
@@ -66,12 +95,18 @@ export function SimulatedCheckout() {
                 </dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-slate-700 font-bold">Dirección ficticia:</dt>
+                <dt className="text-slate-700 font-bold">
+                  {currentUser?.address ? 'Dirección guardada:' : 'Dirección ficticia:'}
+                </dt>
                 <dd className="font-extrabold text-[#0F172A] text-right">
                   {deliveryMethod === 'delivery'
-                    ? 'Av. Los Aromos 452, Providencia'
+                    ? savedAddressDisplay
                     : 'Sucursal Central, Av. Principal 1230'}
                 </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-700 font-bold">Horario:</dt>
+                <dd className="font-extrabold text-[#0F172A] text-right">{savedSlotDisplay}</dd>
               </div>
               <div className="flex justify-between gap-2">
                 <dt className="text-slate-700 font-bold">Productos:</dt>
@@ -136,6 +171,28 @@ export function SimulatedCheckout() {
                 Llamada finalizada por tu seguridad. El asistente no puede ver tus datos de pago.
               </p>
             </div>
+
+            {/* Datos de compra ya listos si el usuario inició sesión */}
+            {currentUser && currentUser.role === 'cliente' && (
+              <section
+                aria-label="Datos de compra guardados en tu cuenta"
+                className="rounded-2xl bg-green-50 border-2 border-[#15803D] p-4 sm:p-5 flex flex-col gap-1.5"
+              >
+                <div className="flex items-center gap-2 text-lg font-extrabold text-[#14532D]">
+                  <UserCheck className="w-6 h-6 shrink-0" aria-hidden="true" />
+                  <span>Datos listos desde tu cuenta</span>
+                </div>
+                <p className="text-lg font-bold text-[#0F172A]">
+                  <strong>{savedNameDisplay}</strong>
+                  {savedPhoneDisplay ? ` · ${savedPhoneDisplay}` : ''}
+                </p>
+                {deliveryMethod === 'delivery' && (
+                  <p className="text-base font-bold text-slate-700">
+                    Dirección: {savedAddressDisplay} · Horario: {savedSlotDisplay}
+                  </p>
+                )}
+              </section>
+            )}
 
             {/* Selección simple de despacho */}
             <fieldset className="bg-white rounded-2xl border-2 border-slate-300 p-4 sm:p-5 flex flex-col gap-3">
@@ -244,7 +301,7 @@ export function SimulatedCheckout() {
               <div className="flex flex-col gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setOrderCompleted(true)}
+                  onClick={handleConfirmTestPayment}
                   className="inline-flex items-center justify-center gap-2.5 w-full min-h-[64px] px-5 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xl font-extrabold shadow-sm transition-colors"
                 >
                   <CheckCircle2 className="w-6 h-6 shrink-0" aria-hidden="true" />

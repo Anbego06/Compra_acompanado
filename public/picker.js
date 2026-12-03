@@ -75,7 +75,10 @@
   });
 
   function updateLinks(roomId) {
-    $('#open-client').href = `/?modo=videollamada&sala=${encodeURIComponent(roomId)}`;
+    const clientLink = $('#open-client');
+    if (clientLink) {
+      clientLink.href = `/?modo=videollamada&sala=${encodeURIComponent(roomId)}`;
+    }
   }
 
   function pushState() {
@@ -417,14 +420,17 @@
     const logoutBtn = $('#picker-logout');
     let token = '';
     try {
-      token = localStorage.getItem('comprapaso_auth_token') || '';
+      token = sessionStorage.getItem('comprapaso_auth_token') || '';
     } catch {
       token = '';
     }
 
     if (logoutBtn) {
       logoutBtn.onclick = () => {
-        try { localStorage.removeItem('comprapaso_auth_token'); } catch { /* ignore */ }
+        try {
+          sessionStorage.removeItem('comprapaso_auth_token');
+          localStorage.removeItem('comprapaso_auth_token');
+        } catch { /* ignore */ }
         window.location.href = '/';
       };
     }

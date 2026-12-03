@@ -70,6 +70,18 @@ app.get('/api/db-status', (_req, res) => {
 /* ============================================================================
    API DE AUTENTICACIÓN Y VERIFICACIÓN DE ROL PICKER (NEON POSTGRESQL)
    ============================================================================ */
+const USER_SELECT_FIELDS = `
+  id, full_name, email, role, default_room,
+  phone, address, delivery_method, time_slot, payment_method,
+  saved_product_ids, saved_cart, created_at
+`;
+
+function extractAuthPayload(req) {
+  const authHeader = String(req.headers.authorization || '');
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  return verifySessionToken(token);
+}
+
 app.post('/api/auth/register', async (req, res) => {
   try {
     const status = getDbStatus();
@@ -91,6 +103,12 @@ app.post('/api/auth/register', async (req, res) => {
         .toUpperCase()
         .replace(/[^A-Z0-9_-]/g, '')
         .slice(0, 16) || 'SAL-1001';
+
+    const phone = String(req.body?.phone || '').trim().slice(0, 40);
+    const address = String(req.body?.address || '').trim().slice(0, 180);
+    const deliveryMethod = req.body?.deliveryMethod === 'pickup' ? 'pickup' : 'delivery';
+    const timeSlot = String(req.body?.timeSlot || 'Mañana (09:00 a 12:00 hrs)').trim().slice(0, 60);
+    const paymentMethod = String(req.body?.paymentMethod || 'Efectivo al recibir el pedido').trim().slice(0, 80);
 
     if (fullName.length < 3) {
       return res.status(400).json({ ok: false, error: 'Ingresa tu nombre completo (mínimo 3 letras).' });
@@ -121,10 +139,24 @@ app.post('/api/auth/register', async (req, res) => {
 
     const passwordHash = hashPassword(password);
     const inserted = await pool.query(
-      `INSERT INTO users (full_name, email, password_hash, role, default_room)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, full_name, email, role, default_room, created_at`,
-      [fullName, email, passwordHash, role, defaultRoom]
+      `INSERT INTO users (
+         full_name, email, password_hash, role, default_room,
+         phone, address, delivery_method, time_slot, payment_method
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING ${USER_SELECT_FIELDS}`,
+      [
+        fullName,
+        email,
+        passwordHash,
+        role,
+        defaultRoom,
+        phone,
+        address,
+        deliveryMethod,
+        timeSlot,
+        paymentMethod,
+      ]
     );
 
     const user = toPublicUser(inserted.rows[0]);
@@ -161,7 +193,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     const pool = getPool();
     const result = await pool.query(
-      `SELECT id, full_name, email, password_hash, role, default_room, created_at
+      `SELECT ${USER_SELECT_FIELDS}, password_hash
        FROM users
        WHERE LOWER(email) = $1
        LIMIT 1`,
@@ -199,16 +231,14 @@ app.get('/api/auth/me', async (req, res) => {
       return res.status(503).json({ ok: false, neonConnected: false, error: status.error });
     }
 
-    const authHeader = String(req.headers.authorization || '');
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const payload = verifySessionToken(token);
+    const payload = extractAuthPayload(req);
     if (!payload) {
       return res.status(401).json({ ok: false, error: 'Sesión no válida o expirada.' });
     }
 
     const pool = getPool();
     const result = await pool.query(
-      `SELECT id, full_name, email, role, default_room, created_at
+      `SELECT ${USER_SELECT_FIELDS}
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -228,6 +258,130 @@ app.get('/api/auth/me', async (req, res) => {
   } catch (err) {
     console.error('[Auth Me]', err);
     return res.status(500).json({ ok: false, error: 'No se pudo verificar tu sesión.' });
+  }
+});
+
+/* ============================================================================
+   PERFIL DE COMPRA, PRODUCTOS GUARDADOS Y CARRO POR USUARIO (NEON)
+   ============================================================================ */
+app.put('/api/user/profile', async (req, res) => {
+  try {
+    const status = getDbStatus();
+    if (!status.connected) {
+      return res.status(503).json({ ok: false, error: 'Base de datos Neon no conectada.' });
+    }
+    const payload = extractAuthPayload(req);
+    if (!payload) {
+      return res.status(401).json({ ok: false, error: 'Inicia sesión para guardar tus datos.' });
+    }
+
+    const fullName = String(req.body?.fullName || '').trim();
+    const phone = String(req.body?.phone || '').trim().slice(0, 40);
+    const address = String(req.body?.address || '').trim().slice(0, 180);
+    const deliveryMethod = req.body?.deliveryMethod === 'pickup' ? 'pickup' : 'delivery';
+    const timeSlot = String(req.body?.timeSlot || 'Mañana (09:00 a 12:00 hrs)').trim().slice(0, 60);
+    const paymentMethod = String(req.body?.paymentMethod || 'Efectivo al recibir el pedido').trim().slice(0, 80);
+    const defaultRoom =
+      String(req.body?.defaultRoom || 'SAL-1001')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '')
+        .slice(0, 16) || 'SAL-1001';
+
+    if (fullName.length < 3) {
+      return res.status(400).json({ ok: false, error: 'Ingresa un nombre válido (mínimo 3 letras).' });
+    }
+
+    const pool = getPool();
+    const updated = await pool.query(
+      `UPDATE users
+       SET full_name = $1,
+           phone = $2,
+           address = $3,
+           delivery_method = $4,
+           time_slot = $5,
+           payment_method = $6,
+           default_room = $7
+       WHERE id = $8
+       RETURNING ${USER_SELECT_FIELDS}`,
+      [fullName, phone, address, deliveryMethod, timeSlot, paymentMethod, defaultRoom, payload.uid]
+    );
+
+    if (updated.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Usuario no encontrado.' });
+    }
+
+    return res.json({ ok: true, user: toPublicUser(updated.rows[0]) });
+  } catch (err) {
+    console.error('[User Profile]', err);
+    return res.status(500).json({ ok: false, error: 'No se pudieron guardar tus datos en Neon.' });
+  }
+});
+
+app.put('/api/user/saved-products', async (req, res) => {
+  try {
+    const status = getDbStatus();
+    if (!status.connected) {
+      return res.status(503).json({ ok: false, error: 'Base de datos Neon no conectada.' });
+    }
+    const payload = extractAuthPayload(req);
+    if (!payload) {
+      return res.status(401).json({ ok: false, error: 'Inicia sesión para guardar productos.' });
+    }
+
+    const rawIds = Array.isArray(req.body?.savedProductIds) ? req.body.savedProductIds : [];
+    const cleanIds = [...new Set(rawIds.map((id) => String(id).trim()).filter(Boolean))].slice(0, 30);
+
+    const pool = getPool();
+    const updated = await pool.query(
+      `UPDATE users
+       SET saved_product_ids = $1::jsonb
+       WHERE id = $2
+       RETURNING ${USER_SELECT_FIELDS}`,
+      [JSON.stringify(cleanIds), payload.uid]
+    );
+
+    if (updated.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Usuario no encontrado.' });
+    }
+
+    return res.json({ ok: true, user: toPublicUser(updated.rows[0]) });
+  } catch (err) {
+    console.error('[User Saved Products]', err);
+    return res.status(500).json({ ok: false, error: 'No se pudieron actualizar tus productos guardados.' });
+  }
+});
+
+app.put('/api/user/cart', async (req, res) => {
+  try {
+    const status = getDbStatus();
+    if (!status.connected) {
+      return res.status(503).json({ ok: false, error: 'Base de datos Neon no conectada.' });
+    }
+    const payload = extractAuthPayload(req);
+    if (!payload) {
+      return res.status(401).json({ ok: false, error: 'Sesión no válida.' });
+    }
+
+    const savedCart = req.body?.savedCart && typeof req.body.savedCart === 'object' ? req.body.savedCart : {};
+
+    const pool = getPool();
+    const updated = await pool.query(
+      `UPDATE users
+       SET saved_cart = $1::jsonb
+       WHERE id = $2
+       RETURNING ${USER_SELECT_FIELDS}`,
+      [JSON.stringify(savedCart), payload.uid]
+    );
+
+    if (updated.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: 'Usuario no encontrado.' });
+    }
+
+    return res.json({ ok: true, user: toPublicUser(updated.rows[0]) });
+  } catch (err) {
+    console.error('[User Cart]', err);
+    return res.status(500).json({ ok: false, error: 'No se pudo guardar tu carro en Neon.' });
   }
 });
 

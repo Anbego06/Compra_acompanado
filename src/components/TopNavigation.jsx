@@ -117,8 +117,8 @@ export function TopNavigation() {
               <User className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span>
                 {currentUser
-                  ? `Hola, ${currentUser.fullName.split(' ')[0]}`
-                  : 'Ingresar / Cuenta Picker'}
+                  ? `Mi cuenta: ${currentUser.fullName.split(' ')[0]}`
+                  : 'Ingresar / Mi cuenta'}
               </span>
             </button>
           </div>
