@@ -13,6 +13,7 @@ import { findProductById, MIRROR_DEMO_QUEUE } from '../data/products';
 
 const ShoppingSessionContext = createContext(null);
 const PREFS_KEY = 'comprapaso_a11y_v2';
+const AUTH_TOKEN_KEY = 'comprapaso_auth_token';
 
 function getInitialUrlState() {
   if (typeof window === 'undefined') {
@@ -91,6 +92,16 @@ export function ShoppingSessionProvider({ children }) {
   const [isCallActive, setIsCallActive] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
+  // Autenticación y verificación de rol Picker contra Neon (PostgreSQL)
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [neonStatus, setNeonStatus] = useState({
+    checked: false,
+    connected: false,
+    requiresPickerCode: false,
+    error: '',
+  });
+
   // Referencias para puentear SuperSync <-> WebRTC (VideoStreamSlot)
   const syncRef = useRef(null);
   const roomItemsRef = useRef(roomItems);
@@ -128,6 +139,141 @@ export function ShoppingSessionProvider({ children }) {
       // Ignorar
     }
   }, [fontScale, highContrast]);
+
+  // Verificar estado de Neon y sesión existente al abrir la página
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const dbRes = await fetch('/api/db-status');
+      if (dbRes.ok) {
+        const dbData = await dbRes.json();
+        setNeonStatus({
+          checked: true,
+          connected: Boolean(dbData.connected),
+          requiresPickerCode: Boolean(dbData.requiresPickerCode),
+          error: dbData.error || '',
+        });
+      } else {
+        setNeonStatus({
+          checked: true,
+          connected: false,
+          requiresPickerCode: false,
+          error: 'Inicia el servidor con "npm run server" o "npm start" para conectar con Neon.',
+        });
+      }
+    } catch {
+      setNeonStatus({
+        checked: true,
+        connected: false,
+        requiresPickerCode: false,
+        error: 'El servidor de cuentas (server.js) no está encendido todavía.',
+      });
+    }
+
+    let token = '';
+    try {
+      token = localStorage.getItem(AUTH_TOKEN_KEY) || '';
+    } catch {
+      token = '';
+    }
+    if (!token) {
+      setCurrentUser(null);
+      return;
+    }
+
+    try {
+      const meRes = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (meRes.ok) {
+        const meData = await meRes.json();
+        if (meData.ok && meData.user) {
+          setCurrentUser(meData.user);
+          return;
+        }
+      }
+      if (meRes.status === 401) {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        setCurrentUser(null);
+      }
+    } catch {
+      // Mantener modo normal sin interrumpir al adulto mayor
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshAuthStatus();
+  }, [refreshAuthStatus]);
+
+  const loginWithNeon = useCallback(async ({ email, password }) => {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'No se pudo iniciar sesión. Verifica el servidor y Neon.');
+    }
+
+    try {
+      localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+    } catch {
+      // Ignorar
+    }
+    setCurrentUser(data.user);
+
+    // Si Neon verifica que es Picker, redirige directo a la vista Picker (manteniendo cámara intacta)
+    if (data.user.role === 'picker') {
+      const target = data.redirectTo || `/picker.html?sala=${encodeURIComponent(data.user.defaultRoom || roomId)}`;
+      window.location.href = target;
+      return data;
+    }
+
+    // Si es cliente normal, cierra el modal y sigue comprando normalmente
+    setAuthModalOpen(false);
+    setStatusMessage(`Bienvenido, ${data.user.fullName}. Puedes seguir comprando normalmente.`);
+    return data;
+  }, [roomId]);
+
+  const registerWithNeon = useCallback(async ({ fullName, email, password, role, pickerCode, defaultRoom }) => {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName, email, password, role, pickerCode, defaultRoom }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'No se pudo crear la cuenta. Verifica el servidor y Neon.');
+    }
+
+    try {
+      localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+    } catch {
+      // Ignorar
+    }
+    setCurrentUser(data.user);
+
+    if (data.user.role === 'picker') {
+      const target = data.redirectTo || `/picker.html?sala=${encodeURIComponent(data.user.defaultRoom || roomId)}`;
+      window.location.href = target;
+      return data;
+    }
+
+    setAuthModalOpen(false);
+    setStatusMessage(`Cuenta creada para ${data.user.fullName}. Puedes seguir comprando normalmente.`);
+    return data;
+  }, [roomId]);
+
+  const logoutAccount = useCallback(() => {
+    try {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    } catch {
+      // Ignorar
+    }
+    setCurrentUser(null);
+    setAuthModalOpen(false);
+    setStatusMessage('Sesión cerrada correctamente.');
+  }, []);
 
   // Helper para enviar el estado actual del carro al servidor / picker.html
   const broadcastRoomState = useCallback((nextItems, nextNote = assistantNoteRef.current) => {
@@ -438,9 +584,17 @@ export function ShoppingSessionProvider({ children }) {
       totalAmount,
       activeMirrorProduct,
       statusMessage,
+      currentUser,
+      authModalOpen,
+      neonStatus,
       setFontScale: setFontScaleState,
       setHighContrast: setHighContrastState,
       setIsCallActive,
+      setAuthModalOpen,
+      refreshAuthStatus,
+      loginWithNeon,
+      registerWithNeon,
+      logoutAccount,
       selectShoppingMode,
       connectRoom,
       sendWebRtcSignal,
@@ -476,6 +630,13 @@ export function ShoppingSessionProvider({ children }) {
       totalAmount,
       activeMirrorProduct,
       statusMessage,
+      currentUser,
+      authModalOpen,
+      neonStatus,
+      refreshAuthStatus,
+      loginWithNeon,
+      registerWithNeon,
+      logoutAccount,
       selectShoppingMode,
       connectRoom,
       sendWebRtcSignal,

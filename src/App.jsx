@@ -11,6 +11,7 @@ import { AutonomousCatalog } from './components/AutonomousCatalog';
 import { SimulatedCheckout } from './components/SimulatedCheckout';
 import { EasyGuidedShop } from './components/EasyGuidedShop';
 import { ProductVisual } from './components/ProductVisual';
+import { AccountModal } from './components/AccountModal';
 
 /**
  * Vista unificada de Videollamada Guiada:
@@ -178,6 +179,9 @@ function SeniorUnifiedShell() {
           <AutonomousCatalog />
         )}
       </div>
+
+      {/* Modal opcional de cuenta / verificación de asistente Picker en Neon */}
+      <AccountModal />
     </div>
   );
 }

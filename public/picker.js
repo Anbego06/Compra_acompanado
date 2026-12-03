@@ -1,4 +1,4 @@
-﻿/* SuperAmigo · Lógica de la Vista Picker (Escáner + Videollamada + Tiempo Real) */
+/* SuperAmigo · Lógica de la Vista Picker (Escáner + Videollamada + Tiempo Real) */
 'use strict';
 
 (function () {
@@ -411,8 +411,53 @@
   };
   $('#btn-call-stop').onclick = () => callCtrl.stop();
 
+  /* ============ SESIÓN VERIFICADA DE PICKER (NEON) ============ */
+  async function checkVerifiedPickerSession() {
+    const badge = $('#picker-auth-badge');
+    const logoutBtn = $('#picker-logout');
+    let token = '';
+    try {
+      token = localStorage.getItem('comprapaso_auth_token') || '';
+    } catch {
+      token = '';
+    }
+
+    if (logoutBtn) {
+      logoutBtn.onclick = () => {
+        try { localStorage.removeItem('comprapaso_auth_token'); } catch { /* ignore */ }
+        window.location.href = '/';
+      };
+    }
+
+    if (!token) return;
+
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.ok && data.user && data.user.role === 'picker') {
+        if (badge) {
+          badge.textContent = `✅ Asistente: ${data.user.fullName}`;
+          badge.hidden = false;
+        }
+        if (logoutBtn) logoutBtn.hidden = false;
+        if (!params.get('sala') && data.user.defaultRoom) {
+          const roomCode = String(data.user.defaultRoom).toUpperCase();
+          $('#room-input').value = roomCode;
+          sync.connect(roomCode);
+          updateLinks(roomCode);
+        }
+      }
+    } catch {
+      /* Si no corre server.js, la vista Picker sigue funcionando normalmente con BroadcastChannel */
+    }
+  }
+
   /* Inicio */
   renderCatalog();
   updateLinks(initialRoom);
   sync.connect(initialRoom);
+  checkVerifiedPickerSession();
 })();

@@ -1,4 +1,4 @@
-import { Compass, Contrast, ShoppingBag, ShoppingCart, Video } from 'lucide-react';
+import { Compass, Contrast, PackageCheck, ShoppingBag, ShoppingCart, User, Video } from 'lucide-react';
 import { APP_NAME, formatCLP, SHOPPING_MODES } from '../constants/appConfig';
 import { useShoppingSession } from '../hooks/useShoppingSession';
 
@@ -21,6 +21,8 @@ export function TopNavigation() {
     totalItems,
     totalAmount,
     openFullCart,
+    currentUser,
+    setAuthModalOpen,
   } = useShoppingSession();
 
   const modes = [
@@ -82,19 +84,44 @@ export function TopNavigation() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setHighContrast(!highContrast)}
-            aria-pressed={highContrast}
-            className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 rounded-lg font-extrabold text-sm sm:text-base border-2 transition-colors ${
-              highContrast
-                ? 'bg-amber-400 text-[#0F172A] border-amber-400'
-                : 'bg-slate-800 text-white border-slate-500 hover:bg-slate-700'
-            }`}
-          >
-            <Contrast className="w-5 h-5 shrink-0" aria-hidden="true" />
-            <span>{highContrast ? 'Contraste normal' : 'Alto contraste'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHighContrast(!highContrast)}
+              aria-pressed={highContrast}
+              className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 rounded-lg font-extrabold text-sm sm:text-base border-2 transition-colors ${
+                highContrast
+                  ? 'bg-amber-400 text-[#0F172A] border-amber-400'
+                  : 'bg-slate-800 text-white border-slate-500 hover:bg-slate-700'
+              }`}
+            >
+              <Contrast className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>{highContrast ? 'Contraste normal' : 'Alto contraste'}</span>
+            </button>
+
+            {currentUser?.role === 'picker' && (
+              <a
+                href={`/picker.html?sala=${encodeURIComponent(currentUser.defaultRoom || 'SAL-1001')}`}
+                className="inline-flex items-center gap-2 min-h-[42px] px-3.5 rounded-lg font-extrabold text-sm sm:text-base bg-emerald-500 hover:bg-emerald-400 text-[#0F172A] border-2 border-emerald-300 transition-colors"
+              >
+                <PackageCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <span>Vista Picker</span>
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="inline-flex items-center gap-2 min-h-[42px] px-3.5 rounded-lg font-extrabold text-sm sm:text-base bg-slate-800 hover:bg-slate-700 text-white border-2 border-amber-300 transition-colors"
+            >
+              <User className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>
+                {currentUser
+                  ? `Hola, ${currentUser.fullName.split(' ')[0]}`
+                  : 'Ingresar / Cuenta Picker'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
