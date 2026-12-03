@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CompraPaso — Supermercado Accesible</title>
+    <title>CompraPaso — Supermercado Fácil y Acompañado</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,6 +13,11 @@
   </head>
   <body class="bg-slate-200 text-[#0F172A] antialiased">
     <div id="root"></div>
+    <!-- Módulos de sincronización y videollamada en tiempo real (Socket.io + WebRTC + respaldo local) -->
+    <script src="/socket.io/socket.io.js" onerror="/* respaldo local BroadcastChannel si no corre server.js */"></script>
+    <script src="/shared-catalog.js"></script>
+    <script src="/realtime.js"></script>
+    <script src="/videocall.js"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

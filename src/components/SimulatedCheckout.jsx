@@ -94,7 +94,11 @@ export function SimulatedCheckout() {
 
           <button
             type="button"
-            onClick={resetSessionAfterOrder}
+            onClick={() =>
+              resetSessionAfterOrder(
+                `Pedido de prueba ${fictitiousOrderCode} confirmado por ${formatCLP(totalAmount)}.`
+              )
+            }
             className="inline-flex items-center justify-center gap-2.5 w-full min-h-[60px] px-5 rounded-xl bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xl font-extrabold transition-colors"
           >
             <RotateCcw className="w-6 h-6 shrink-0" aria-hidden="true" />

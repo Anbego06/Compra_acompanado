@@ -1,16 +1,21 @@
 /**
- * Configuración global de la aplicación.
- * Cambia APP_NAME aquí para renombrar toda la interfaz automáticamente.
+ * Configuración global de CompraPaso.
+ * Cambia APP_NAME aquí para renombrar toda la interfaz en un solo lugar.
  */
 export const APP_NAME = 'CompraPaso';
 
 export const ASSISTANT_NAME = 'Carlos';
 
-export const AUTONOMY_LEVELS = {
-  GUIDED: 'guided',           // Compra 1: Videollamada en vivo + Interfaz Espejo
-  MIXED: 'mixed',             // Compra 2: Favoritos primero, luego videollamada
-  AUTONOMOUS: 'autonomous',   // Compra 3: Catálogo simple sin videollamada abierta
-  EASY_GUIDED: 'easy-guided', // Compra Fácil: 4 pasos guiados sin cámara + cursor animado y voz
+export const DEFAULT_ROOM_ID = 'SAL-1001';
+
+/**
+ * Los 3 modos fijos que el adulto mayor puede elegir en cualquier momento
+ * desde la barra principal de la página.
+ */
+export const SHOPPING_MODES = {
+  EASY_GUIDED: 'easy-guided', // Compra Guiada paso a paso sin cámara (Sofía + voz + cursor)
+  VIDEO_CALL: 'video-call',   // Videollamada Guiada en vivo con asistente (WebRTC / Picker)
+  QUICK_SOLO: 'quick-solo',   // Compra Rápida solo (Tus básicos de siempre + catálogo simple)
 };
 
 /**

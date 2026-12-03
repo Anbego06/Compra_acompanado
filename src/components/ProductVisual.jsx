@@ -2,9 +2,23 @@
  * Ilustraciones SVG limpias y de alto contraste para los productos chilenos.
  * Garantizan visibilidad inmediata sin depender de imágenes externas.
  */
-export function ProductVisual({ type, alt = '', className = 'w-24 h-24' }) {
+export function ProductVisual({ type, emoji = '🛒', alt = '', className = 'w-24 h-24' }) {
   const renderArt = () => {
     switch (type) {
+      case 'banana':
+        return (
+          <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+            <rect width="100" height="100" rx="16" fill="#FEF9C3" />
+            <path d="M22 65 C36 78, 66 72, 80 34 C84 24, 77 19, 73 25 C62 49, 44 60, 26 56 C19 54, 17 60, 22 65 Z" fill="#FACC15" stroke="#A16207" strokeWidth="2.8" />
+            <rect x="74" y="18" width="9" height="9" rx="3" fill="#78350F" />
+          </svg>
+        );
+      case 'emoji':
+        return (
+          <div className="w-full h-full flex items-center justify-center bg-slate-100 text-5xl select-none" aria-hidden="true">
+            {emoji}
+          </div>
+        );
       case 'milk':
         return (
           <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">

@@ -37,6 +37,7 @@ export function MirrorProductCard({ product, onAdd, onDismiss }) {
       <div className="flex items-center gap-4">
         <ProductVisual
           type={product.visualType}
+          emoji={product.emoji}
           alt={product.name}
           className="w-24 h-24"
         />

@@ -25,10 +25,10 @@ import {
 } from 'lucide-react';
 import { APP_NAME, formatCLP } from '../constants/appConfig';
 import {
-  EASY_GUIDED_CATALOG,
-  EASY_GUIDED_CATEGORIES,
+  CATEGORIES,
   EXAMPLE_DELIVERY_PROFILE,
   FAVORITES_PRODUCTS,
+  FEATURED_CATALOG,
 } from '../data/products';
 import { useShoppingSession } from '../hooks/useShoppingSession';
 import { ProductVisual } from './ProductVisual';
@@ -270,7 +270,7 @@ export function EasyGuidedShop() {
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return EASY_GUIDED_CATALOG.filter((p) => {
+    return FEATURED_CATALOG.filter((p) => {
       const catOk = activeCategory === 'todos' || p.category === activeCategory;
       const searchOk =
         !q || p.name.toLowerCase().includes(q) || p.detail.toLowerCase().includes(q);
@@ -648,11 +648,11 @@ export function EasyGuidedShop() {
                   Pasillos del supermercado:
                 </span>
                 <div
-                  className="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+                  className="grid grid-cols-2 lg:grid-cols-5 gap-2.5"
                   role="tablist"
                   aria-label="Pasillos del supermercado"
                 >
-                  {EASY_GUIDED_CATEGORIES.map((cat) => {
+                  {CATEGORIES.map((cat) => {
                     const active = activeCategory === cat.id;
                     return (
                       <button
@@ -707,6 +707,7 @@ export function EasyGuidedShop() {
                       <div className="flex items-center gap-4">
                         <ProductVisual
                           type={product.visualType}
+                          emoji={product.emoji}
                           alt={product.name}
                           className="w-24 h-24"
                         />
@@ -831,6 +832,7 @@ export function EasyGuidedShop() {
                         <div className="flex items-center gap-4">
                           <ProductVisual
                             type={product.visualType}
+                            emoji={product.emoji}
                             alt={product.name}
                             className="w-20 h-20"
                           />

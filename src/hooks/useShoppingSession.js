@@ -1,92 +1,338 @@
-import { createContext, createElement, useContext, useMemo, useState, useCallback } from 'react';
-import { AUTONOMY_LEVELS } from '../constants/appConfig';
-import { MIRROR_DEMO_QUEUE } from '../data/products';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { DEFAULT_ROOM_ID, SHOPPING_MODES } from '../constants/appConfig';
+import { findProductById, MIRROR_DEMO_QUEUE } from '../data/products';
 
 const ShoppingSessionContext = createContext(null);
+const PREFS_KEY = 'comprapaso_a11y_v2';
+
+function getInitialUrlState() {
+  if (typeof window === 'undefined') {
+    return { mode: SHOPPING_MODES.EASY_GUIDED, roomId: DEFAULT_ROOM_ID };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawMode = (params.get('modo') || '').toLowerCase();
+  const rawRoom = (params.get('sala') || DEFAULT_ROOM_ID).trim().toUpperCase();
+
+  let mode = SHOPPING_MODES.EASY_GUIDED;
+  if (rawMode === 'videollamada' || rawMode === 'asistido') {
+    mode = SHOPPING_MODES.VIDEO_CALL;
+  } else if (rawMode === 'rapida' || rawMode === 'solo') {
+    mode = SHOPPING_MODES.QUICK_SOLO;
+  }
+  return { mode, roomId: rawRoom || DEFAULT_ROOM_ID };
+}
 
 /**
- * Proveedor centralizado del estado de compra para la Vista del Adulto Mayor.
- *
- * ============================================================================
- * GUÍA PARA CONEXIÓN EN TIEMPO REAL (Firebase Realtime Database / Socket.io)
- * ============================================================================
- * 1) Con Firebase Realtime Database:
- *    - En un `useEffect`, suscríbete a `ref(db, 'sessions/' + sessionId + '/activeMirrorProduct')`
- *      usando `onValue(...)` y actualiza `setActiveMirrorProduct(snapshot.val())`.
- *    - En `addToCart`, `updateQuantity`, `removeFromCart` y `dismissMirrorProduct`,
- *      escribe el nuevo estado en `set(ref(db, 'sessions/' + sessionId + '/cart'), nextCart)`
- *      y limpia `activeMirrorProduct` en la base de datos para que el asistente vea el avance.
- *
- * 2) Con Socket.io:
- *    - En un `useEffect`, escucha `socket.on('picker:show-product', (product) => setActiveMirrorProduct(product))`
- *      y `socket.on('picker:clear-product', () => setActiveMirrorProduct(null))`.
- *    - Emite `socket.emit('senior:cart-updated', nextCart)` cada vez que cambie el carro
- *      y `socket.emit('senior:call-ended-for-checkout')` al pasar a la pantalla de pago.
- * ============================================================================
+ * Convierte el mapa sincronizado de SuperSync ({ [id]: { qty, status, replacement } })
+ * en un arreglo cómodo para los componentes React.
+ */
+function roomItemsToCartArray(itemsMap) {
+  if (!itemsMap || typeof itemsMap !== 'object') return [];
+  return Object.entries(itemsMap)
+    .filter(([, entry]) => entry && Number(entry.qty) > 0)
+    .map(([id, entry]) => {
+      const product = findProductById(id);
+      if (!product) return null;
+      return {
+        product,
+        quantity: Number(entry.qty),
+        status: entry.status || 'pending',
+        replacementId: entry.replacement ? String(entry.replacement) : null,
+      };
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Proveedor unificado de CompraPaso:
+ * - Centraliza el carro compartido entre los 3 modos fijos (Compra Guiada, Videollamada Guiada y Compra Rápida).
+ * - Conecta en tiempo real con `server.js` (Socket.io) y `public/picker.html` usando `window.SuperSync`
+ *   (con respaldo automático `BroadcastChannel` cuando se abre en dos pestañas del mismo navegador).
+ * - Gestiona señalización WebRTC para la videollamada unidireccional (`window.SuperCall`), notas del asistente,
+ *   propuestas de reemplazo y preferencias de accesibilidad (tamaño de letra y alto contraste).
  */
 export function ShoppingSessionProvider({ children }) {
-  // Nivel de autonomía actual: 'guided' (Compra 1), 'mixed' (Compra 2), 'autonomous' (Compra 3)
-  const [autonomyLevel, setAutonomyLevel] = useState(AUTONOMY_LEVELS.GUIDED);
+  const initial = useMemo(() => getInitialUrlState(), []);
 
-  // Pantalla activa dentro del flujo:
-  // 'main' (vista según nivel), 'cart-full' (carro en Compra 3), 'checkout' (pago simulado)
+  // Modo fijo elegido por el adulto mayor
+  const [shoppingMode, setShoppingMode] = useState(initial.mode);
+
+  // Sub-pantalla: 'main' | 'cart-full' | 'checkout'
   const [activeScreen, setActiveScreen] = useState('main');
 
-  // En Compra 2 (Mixta), el usuario parte en favoritos y luego pasa a videollamada
-  const [mixedPhase, setMixedPhase] = useState('favorites'); // 'favorites' | 'live-call'
+  // Preferencias de accesibilidad WCAG 2.1 AAA
+  const [fontScale, setFontScaleState] = useState('normal'); // 'normal' | 'large' | 'xlarge'
+  const [highContrast, setHighContrastState] = useState(false);
 
-  // En Compra 3 (Autónoma), el usuario puede abrir temporalmente la llamada de ayuda
-  const [autonomousCallOpen, setAutonomousCallOpen] = useState(false);
+  // Sala y sincronización en vivo con el asistente (picker.html / server.js)
+  const [roomId, setRoomId] = useState(initial.roomId);
+  const [syncMode, setSyncMode] = useState('connecting'); // 'socket' | 'local' | 'connecting' | 'offline'
+  const [syncLabel, setSyncLabel] = useState('Preparando conexión…');
+  const [peerConnected, setPeerConnected] = useState(false);
 
-  // Estado de la videollamada en vivo
-  const [isCallActive, setIsCallActive] = useState(true);
-  const [isMuted, setIsMuted] = useState(false);
+  // Estado sincronizado del carro (mapa compatible 1:1 con picker.js)
+  const [roomItems, setRoomItems] = useState({});
+  const [assistantNote, setAssistantNote] = useState(null);
 
-  // Carro de compras: arreglo de { product, quantity }
-  const [cart, setCart] = useState([]);
-
-  // Producto actualmente enviado por el asistente ("Interfaz Espejo")
-  // En producción llega desde Firebase / Socket.io; en demo se dispara con `simulatePickerProduct`
-  const [activeMirrorProduct, setActiveMirrorProduct] = useState(MIRROR_DEMO_QUEUE[0]);
+  // Producto actualmente destacado en la Interfaz Espejo (enviado desde cámara o simulación)
+  const [activeMirrorProduct, setActiveMirrorProduct] = useState(null);
   const [mirrorQueueIndex, setMirrorQueueIndex] = useState(0);
 
-  // Mensaje breve no invasivo para lectores de pantalla y confirmación visual tranquila
+  // Estado de la llamada de video (sincronizado con VideoStreamSlot)
+  const [isCallActive, setIsCallActive] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
-  const addToCart = useCallback((product, quantityToAdd = 1) => {
-    setCart((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.product.id === product.id
-            ? { ...item, quantity: item.quantity + quantityToAdd }
-            : item
-        );
-      }
-      return [...prev, { product, quantity: quantityToAdd }];
+  // Referencias para puentear SuperSync <-> WebRTC (VideoStreamSlot)
+  const syncRef = useRef(null);
+  const roomItemsRef = useRef(roomItems);
+  const assistantNoteRef = useRef(assistantNote);
+  const signalListenerRef = useRef(null);
+  const peerReadyListenerRef = useRef(null);
+  const stopCallListenerRef = useRef(null);
+
+  useEffect(() => {
+    roomItemsRef.current = roomItems;
+  }, [roomItems]);
+
+  useEffect(() => {
+    assistantNoteRef.current = assistantNote;
+  }, [assistantNote]);
+
+  // Cargar preferencias de accesibilidad guardadas
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+      if (saved.fontScale) setFontScaleState(saved.fontScale);
+      if (typeof saved.highContrast === 'boolean') setHighContrastState(saved.highContrast);
+    } catch {
+      // Ignorar si no hay almacenamiento disponible
+    }
+  }, []);
+
+  // Aplicar clases/atributos globales de tamaño de letra y alto contraste
+  useEffect(() => {
+    document.body.dataset.fontScale = fontScale;
+    document.body.dataset.contrast = highContrast ? 'high' : 'normal';
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ fontScale, highContrast }));
+    } catch {
+      // Ignorar
+    }
+  }, [fontScale, highContrast]);
+
+  // Helper para enviar el estado actual del carro al servidor / picker.html
+  const broadcastRoomState = useCallback((nextItems, nextNote = assistantNoteRef.current) => {
+    if (syncRef.current) {
+      syncRef.current.sendState({
+        items: nextItems,
+        note: nextNote,
+        updatedAt: Date.now(),
+      });
+    }
+  }, []);
+
+  // Conexión en tiempo real usando el módulo `window.SuperSync` del compañero
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.SuperSync) {
+      setSyncMode('local');
+      setSyncLabel('Listo para comprar');
+      return undefined;
+    }
+
+    const sync = window.SuperSync.createSync({
+      role: 'cliente',
+      roomId: initial.roomId,
+      onStatus: (mode, label) => {
+        setSyncMode(mode);
+        if (mode === 'socket') {
+          setSyncLabel('Conectado en vivo con el supermercado');
+        } else if (mode === 'local') {
+          setSyncLabel('Listo para conectar con tu asistente');
+        } else {
+          setSyncLabel(label || 'Conectando…');
+        }
+        if ((mode === 'socket' || mode === 'local') && peerReadyListenerRef.current) {
+          peerReadyListenerRef.current();
+        }
+      },
+      onPeer: (kind, who) => {
+        if (who === 'picker') {
+          const joined = kind === 'joined';
+          setPeerConnected(joined);
+          setStatusMessage(
+            joined
+              ? 'Tu asistente se conectó a tu sala y ya puede ayudarte.'
+              : 'Tu asistente salió de la sala.'
+          );
+          if (joined && peerReadyListenerRef.current) {
+            peerReadyListenerRef.current();
+          }
+        }
+      },
+      onState: (next) => {
+        if (!next || typeof next !== 'object') return;
+        const safeItems = next.items && typeof next.items === 'object' ? next.items : {};
+        setRoomItems(safeItems);
+        setAssistantNote(next.note || null);
+      },
+      onEvent: (ev) => {
+        if (!ev) return;
+        if (ev.type === 'scanned' && ev.productId) {
+          const prod = findProductById(ev.productId);
+          if (prod) {
+            setActiveMirrorProduct(prod);
+            setStatusMessage(`Tu asistente mostró en cámara: ${prod.name}.`);
+          }
+        } else if (ev.type === 'replacement-proposed') {
+          const p = findProductById(ev.productId);
+          const r = findProductById(ev.replacementId);
+          if (p && r) {
+            setStatusMessage(`Tu asistente propone cambiar ${p.name} por ${r.name}.`);
+          }
+        } else if (ev.type === 'note' && ev.text) {
+          setAssistantNote({ text: ev.text, at: Date.now() });
+          setStatusMessage(`Mensaje de tu asistente: ${ev.text}`);
+        }
+      },
+      onSignal: (data) => {
+        if (signalListenerRef.current) {
+          signalListenerRef.current(data);
+        }
+      },
     });
-    setStatusMessage(`Se agregó ${product.name} a tu carro.`);
+
+    syncRef.current = sync;
+    sync.connect(initial.roomId);
+
+    return () => {
+      syncRef.current = null;
+    };
+  }, [initial.roomId]);
+
+  const connectRoom = useCallback((nextCode) => {
+    const clean = String(nextCode || DEFAULT_ROOM_ID).trim().toUpperCase() || DEFAULT_ROOM_ID;
+    setRoomId(clean);
+    if (syncRef.current) {
+      syncRef.current.connect(clean);
+    }
+    setStatusMessage(`Conectado a la sala ${clean}.`);
   }, []);
 
-  const updateQuantity = useCallback((productId, delta) => {
-    setCart((prev) =>
-      prev
-        .map((item) =>
-          item.product.id === productId
-            ? { ...item, quantity: item.quantity + delta }
-            : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
+  const sendWebRtcSignal = useCallback((signal) => {
+    if (syncRef.current) {
+      syncRef.current.sendSignal(signal);
+    }
   }, []);
 
-  const removeFromCart = useCallback((productId) => {
-    setCart((prev) => prev.filter((item) => item.product.id !== productId));
+  const registerCallBridge = useCallback(({ onSignal, onPeerReady, onForceStop }) => {
+    signalListenerRef.current = onSignal || null;
+    peerReadyListenerRef.current = onPeerReady || null;
+    stopCallListenerRef.current = onForceStop || null;
   }, []);
+
+  // Operaciones del carro (sincronizadas al instante con picker.html)
+  const addToCart = useCallback(
+    (product, quantityToAdd = 1) => {
+      const id = String(product.id);
+      const prev = roomItemsRef.current;
+      const existing = prev[id];
+      const nextItems = {
+        ...prev,
+        [id]: {
+          qty: Math.min(20, (existing?.qty || 0) + quantityToAdd),
+          status: existing?.status || 'pending',
+          replacement: existing?.replacement || null,
+        },
+      };
+      setRoomItems(nextItems);
+      broadcastRoomState(nextItems);
+      setStatusMessage(`Se agregó ${product.name} a tu carro.`);
+    },
+    [broadcastRoomState]
+  );
+
+  const updateQuantity = useCallback(
+    (productId, delta) => {
+      const id = String(productId);
+      const prev = roomItemsRef.current;
+      const existing = prev[id];
+      if (!existing) return;
+      const nextQty = existing.qty + delta;
+      const nextItems = { ...prev };
+      if (nextQty <= 0) {
+        delete nextItems[id];
+      } else {
+        nextItems[id] = { ...existing, qty: Math.min(20, nextQty) };
+      }
+      setRoomItems(nextItems);
+      broadcastRoomState(nextItems);
+    },
+    [broadcastRoomState]
+  );
+
+  const removeFromCart = useCallback(
+    (productId) => {
+      const id = String(productId);
+      const nextItems = { ...roomItemsRef.current };
+      delete nextItems[id];
+      setRoomItems(nextItems);
+      broadcastRoomState(nextItems);
+    },
+    [broadcastRoomState]
+  );
+
+  const acceptReplacement = useCallback(
+    (productId) => {
+      const id = String(productId);
+      const prev = roomItemsRef.current;
+      const item = prev[id];
+      if (!item || !item.replacement) return;
+      const repId = String(item.replacement);
+      const nextItems = { ...prev };
+      delete nextItems[id];
+      const existingRepQty = nextItems[repId]?.qty || 0;
+      nextItems[repId] = {
+        qty: Math.min(20, existingRepQty + item.qty),
+        status: 'collected',
+        replacement: null,
+      };
+      setRoomItems(nextItems);
+      broadcastRoomState(nextItems);
+      if (syncRef.current) {
+        syncRef.current.sendEvent({ type: 'replacement-reply', productId: Number(id), accepted: true });
+      }
+      setStatusMessage('Cambio aceptado y actualizado en tu carro.');
+    },
+    [broadcastRoomState]
+  );
+
+  const rejectReplacement = useCallback(
+    (productId) => {
+      const id = String(productId);
+      const nextItems = { ...roomItemsRef.current };
+      delete nextItems[id];
+      setRoomItems(nextItems);
+      broadcastRoomState(nextItems);
+      if (syncRef.current) {
+        syncRef.current.sendEvent({ type: 'replacement-reply', productId: Number(id), accepted: false });
+      }
+      setStatusMessage('Producto quitado de tu carro.');
+    },
+    [broadcastRoomState]
+  );
 
   const isInCart = useCallback(
-    (productId) => cart.some((item) => item.product.id === productId),
-    [cart]
+    (productId) => Boolean(roomItems[String(productId)]?.qty > 0),
+    [roomItems]
   );
 
   // Acciones de la Interfaz Espejo
@@ -106,95 +352,33 @@ export function ShoppingSessionProvider({ children }) {
     setActiveMirrorProduct(null);
   }, [activeMirrorProduct]);
 
-  // Botón de demo: simula que el asistente ("picker") muestra un nuevo producto en cámara
   const simulatePickerProduct = useCallback(() => {
     const nextIndex = (mirrorQueueIndex + 1) % MIRROR_DEMO_QUEUE.length;
     const nextProduct = MIRROR_DEMO_QUEUE[nextIndex];
     setMirrorQueueIndex(nextIndex);
     setActiveMirrorProduct(nextProduct);
+    setShoppingMode(SHOPPING_MODES.VIDEO_CALL);
     setActiveScreen('main');
-    setIsCallActive(true);
+    setStatusMessage(`Ejemplo de producto mostrado en cámara: ${nextProduct.name}.`);
+  }, [mirrorQueueIndex]);
 
-    if (autonomyLevel === AUTONOMY_LEVELS.MIXED) {
-      setMixedPhase('live-call');
-    } else if (autonomyLevel === AUTONOMY_LEVELS.AUTONOMOUS) {
-      setAutonomousCallOpen(true);
-    } else if (autonomyLevel === AUTONOMY_LEVELS.EASY_GUIDED) {
-      setAutonomyLevel(AUTONOMY_LEVELS.GUIDED);
+  // Cambio entre los 3 modos fijos de la página
+  const selectShoppingMode = useCallback((mode) => {
+    if (mode !== SHOPPING_MODES.VIDEO_CALL && stopCallListenerRef.current) {
+      stopCallListenerRef.current();
     }
-
-    setStatusMessage(`Tu asistente mostró en cámara: ${nextProduct.name}.`);
-  }, [autonomyLevel, mirrorQueueIndex]);
-
-  // Cambio entre los 3 niveles de autonomía desde la barra de demo
-  const selectAutonomyLevel = useCallback((level) => {
-    setAutonomyLevel(level);
+    setShoppingMode(mode);
     setActiveScreen('main');
-    setStatusMessage('');
-
-    if (level === AUTONOMY_LEVELS.GUIDED) {
-      setIsCallActive(true);
-      setAutonomousCallOpen(false);
-    } else if (level === AUTONOMY_LEVELS.MIXED) {
-      setMixedPhase('favorites');
-      setActiveMirrorProduct(null);
-      setAutonomousCallOpen(false);
-    } else if (level === AUTONOMY_LEVELS.AUTONOMOUS) {
-      setAutonomousCallOpen(false);
-      setActiveMirrorProduct(null);
-    } else if (level === AUTONOMY_LEVELS.EASY_GUIDED) {
-      setIsCallActive(false);
-      setAutonomousCallOpen(false);
-      setActiveMirrorProduct(null);
-    }
-  }, []);
-
-  // Compra 2: pasar de favoritos a videollamada manteniendo lo ya agregado
-  const startCallFromFavorites = useCallback(() => {
-    setMixedPhase('live-call');
-    setIsCallActive(true);
-    setActiveMirrorProduct(null);
-    setStatusMessage('Llamada iniciada con tu asistente. Tus productos siguen en tu carro.');
-  }, []);
-
-  // Compra 3: abrir/cerrar llamada de apoyo opcional
-  const openAutonomousHelpCall = useCallback(() => {
-    setAutonomousCallOpen(true);
-    setIsCallActive(true);
-    setActiveScreen('main');
-    setStatusMessage('Conectando con un asistente para resolver tus dudas.');
-  }, []);
-
-  const closeAutonomousHelpCall = useCallback(() => {
-    setAutonomousCallOpen(false);
-    setIsCallActive(false);
     setActiveMirrorProduct(null);
   }, []);
 
-  // Finalizar llamada manualmente
-  const endCall = useCallback(() => {
-    setIsCallActive(false);
-    setActiveMirrorProduct(null);
-    if (autonomyLevel === AUTONOMY_LEVELS.AUTONOMOUS) {
-      setAutonomousCallOpen(false);
-    }
-    setStatusMessage('La llamada ha finalizado.');
-  }, [autonomyLevel]);
-
-  const reconnectCall = useCallback(() => {
-    setIsCallActive(true);
-    setStatusMessage('Videollamada reconectada con tu asistente.');
-  }, []);
-
-  const toggleMute = useCallback(() => {
-    setIsMuted((prev) => !prev);
-  }, []);
-
-  // Ir a pago simulado: corta automáticamente la llamada por privacidad y seguridad
+  // Pasar a pago simulado: corta automáticamente la llamada por privacidad
   const goToCheckout = useCallback(() => {
+    if (stopCallListenerRef.current) {
+      stopCallListenerRef.current();
+    }
     setIsCallActive(false);
     setActiveMirrorProduct(null);
-    setAutonomousCallOpen(false);
     setActiveScreen('checkout');
     setStatusMessage('Llamada finalizada por tu seguridad para revisar el pago.');
   }, []);
@@ -211,15 +395,21 @@ export function ShoppingSessionProvider({ children }) {
     setActiveScreen('main');
   }, []);
 
-  const resetSessionAfterOrder = useCallback(() => {
-    setCart([]);
-    setActiveMirrorProduct(null);
-    setActiveScreen('main');
-    setMixedPhase('favorites');
-    setAutonomousCallOpen(false);
-    setIsCallActive(autonomyLevel === AUTONOMY_LEVELS.GUIDED);
-    setStatusMessage('');
-  }, [autonomyLevel]);
+  const resetSessionAfterOrder = useCallback(
+    (orderSummaryText = '') => {
+      const nextNote = orderSummaryText
+        ? { text: orderSummaryText, at: Date.now() }
+        : null;
+      setRoomItems({});
+      setAssistantNote(nextNote);
+      broadcastRoomState({}, nextNote);
+      setActiveMirrorProduct(null);
+      setActiveScreen('main');
+    },
+    [broadcastRoomState]
+  );
+
+  const cart = useMemo(() => roomItemsToCartArray(roomItems), [roomItems]);
 
   const totalItems = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
@@ -233,31 +423,37 @@ export function ShoppingSessionProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      autonomyLevel,
+      shoppingMode,
       activeScreen,
-      mixedPhase,
-      autonomousCallOpen,
+      fontScale,
+      highContrast,
+      roomId,
+      syncMode,
+      syncLabel,
+      peerConnected,
+      assistantNote,
       isCallActive,
-      isMuted,
       cart,
       totalItems,
       totalAmount,
       activeMirrorProduct,
       statusMessage,
+      setFontScale: setFontScaleState,
+      setHighContrast: setHighContrastState,
+      setIsCallActive,
+      selectShoppingMode,
+      connectRoom,
+      sendWebRtcSignal,
+      registerCallBridge,
       addToCart,
       updateQuantity,
       removeFromCart,
+      acceptReplacement,
+      rejectReplacement,
       isInCart,
       acceptMirrorProduct,
       dismissMirrorProduct,
       simulatePickerProduct,
-      selectAutonomyLevel,
-      startCallFromFavorites,
-      openAutonomousHelpCall,
-      closeAutonomousHelpCall,
-      endCall,
-      reconnectCall,
-      toggleMute,
       goToCheckout,
       returnFromCheckout,
       openFullCart,
@@ -265,31 +461,34 @@ export function ShoppingSessionProvider({ children }) {
       resetSessionAfterOrder,
     }),
     [
-      autonomyLevel,
+      shoppingMode,
       activeScreen,
-      mixedPhase,
-      autonomousCallOpen,
+      fontScale,
+      highContrast,
+      roomId,
+      syncMode,
+      syncLabel,
+      peerConnected,
+      assistantNote,
       isCallActive,
-      isMuted,
       cart,
       totalItems,
       totalAmount,
       activeMirrorProduct,
       statusMessage,
+      selectShoppingMode,
+      connectRoom,
+      sendWebRtcSignal,
+      registerCallBridge,
       addToCart,
       updateQuantity,
       removeFromCart,
+      acceptReplacement,
+      rejectReplacement,
       isInCart,
       acceptMirrorProduct,
       dismissMirrorProduct,
       simulatePickerProduct,
-      selectAutonomyLevel,
-      startCallFromFavorites,
-      openAutonomousHelpCall,
-      closeAutonomousHelpCall,
-      endCall,
-      reconnectCall,
-      toggleMute,
       goToCheckout,
       returnFromCheckout,
       openFullCart,

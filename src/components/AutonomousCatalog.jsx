@@ -1,140 +1,228 @@
-import { Minus, PhoneCall, Plus, ShoppingCart, Store } from 'lucide-react';
-import { APP_NAME, formatCLP } from '../constants/appConfig';
-import { AUTONOMOUS_CATALOG } from '../data/products';
+import { Check, Compass, Minus, PhoneCall, Plus, ShoppingCart } from 'lucide-react';
+import { formatCLP, SHOPPING_MODES } from '../constants/appConfig';
+import { FAVORITES_PRODUCTS, FEATURED_CATALOG } from '../data/products';
 import { useShoppingSession } from '../hooks/useShoppingSession';
 import { ProductVisual } from './ProductVisual';
 import { CartView } from './CartView';
 
 /**
- * Pantalla principal de Compra 3 (Autónoma).
- * - En celular: catálogo de 6 productos en una sola columna con barra fija al carro.
- * - En computador (lg): catálogo de 2 columnas a la izquierda + "Tu carro" visible a la derecha.
+ * Modo "Compra Rápida" (para cuando el adulto mayor prefiere comprar solo sin videollamada).
+ * Incluye primero "Tus productos de siempre" (con botón Agregar / Agregado ✓)
+ * y luego el catálogo simple, con acceso directo a Videollamada o Compra Guiada si necesita ayuda.
  */
 export function AutonomousCatalog() {
   const {
     cart,
     totalItems,
     totalAmount,
+    isInCart,
     addToCart,
     updateQuantity,
+    removeFromCart,
     openFullCart,
-    openAutonomousHelpCall,
+    selectShoppingMode,
   } = useShoppingSession();
 
   const getProductQty = (productId) => {
-    const found = cart.find((item) => item.product.id === productId);
+    const found = cart.find((item) => String(item.product.id) === String(productId));
     return found ? found.quantity : 0;
+  };
+
+  const handleToggleFavorite = (product) => {
+    if (isInCart(product.id)) {
+      removeFromCart(product.id);
+    } else {
+      addToCart(product, 1);
+    }
   };
 
   return (
     <div className="flex-1 flex flex-col bg-[#F8FAFC]">
-      {/* Encabezado con botón secundario de apoyo humano */}
-      <header className="bg-white border-b-2 border-slate-300 px-4 sm:px-6 lg:px-8 py-4">
+      {/* Franja amable de apoyo por si surgen dudas */}
+      <section className="bg-blue-50 border-b-2 border-[#1E40AF] px-4 sm:px-6 lg:px-8 py-4">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <div className="flex items-center justify-between md:justify-start gap-3">
-            <div className="flex items-center gap-2">
-              <Store className="w-7 h-7 text-[#15803D] shrink-0" aria-hidden="true" />
-              <h1 className="text-2xl lg:text-3xl font-extrabold text-[#0F172A] leading-tight">
-                {APP_NAME}
-              </h1>
-            </div>
-            <span className="rounded-full bg-green-100 border-2 border-[#15803D] px-3 py-1 text-base font-bold text-[#14532D]">
-              Compra autónoma
-            </span>
+          <div>
+            <h1 className="text-2xl lg:text-3xl font-extrabold text-[#0F172A] leading-tight">
+              Compra Rápida
+            </h1>
+            <p className="text-lg text-slate-700 font-bold">
+              Elige tus productos de siempre o recorre el catálogo con calma.
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={openAutonomousHelpCall}
-            className="inline-flex items-center justify-center gap-2.5 w-full md:w-auto min-h-[56px] px-5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1E40AF] border-2 border-[#1E40AF] text-lg font-extrabold transition-colors"
-          >
-            <PhoneCall className="w-6 h-6 shrink-0" aria-hidden="true" />
-            <span>¿Tienes dudas? Llamar a un asistente</span>
-          </button>
-        </div>
-      </header>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              onClick={() => selectShoppingMode(SHOPPING_MODES.VIDEO_CALL)}
+              className="inline-flex items-center justify-center gap-2 min-h-[56px] px-4 rounded-xl bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-lg font-extrabold transition-colors"
+            >
+              <PhoneCall className="w-6 h-6 shrink-0" aria-hidden="true" />
+              <span>¿Tienes dudas? Llamar a un asistente</span>
+            </button>
 
-      {/* Cuerpo responsivo: 1 col en móvil, catálogo + carro lateral en computador */}
+            <button
+              type="button"
+              onClick={() => selectShoppingMode(SHOPPING_MODES.EASY_GUIDED)}
+              className="inline-flex items-center justify-center gap-2 min-h-[56px] px-4 rounded-xl bg-white hover:bg-slate-100 text-[#0F172A] border-2 border-[#0F172A] text-lg font-extrabold transition-colors"
+            >
+              <Compass className="w-6 h-6 shrink-0 text-[#15803D]" aria-hidden="true" />
+              <span>Ir a guía paso a paso</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Cuerpo responsivo: catálogo + carro lateral en computador */}
       <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5">
         <div className="lg:grid lg:grid-cols-12 lg:gap-6 items-start">
-          {/* Catálogo de 6 productos */}
-          <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
-            <div>
-              <h2 className="text-2xl lg:text-3xl font-extrabold text-[#0F172A]">
-                Elige tus productos
-              </h2>
-              <p className="text-lg text-slate-700 mt-0.5">
-                Toca el botón verde para sumar cada producto a tu carro.
-              </p>
-            </div>
+          <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-7">
+            {/* Bloque 1: Tus productos de siempre (4 básicos chilenos) */}
+            <section aria-labelledby="favoritos-rapidos-titulo" className="flex flex-col gap-3">
+              <div>
+                <h2 id="favoritos-rapidos-titulo" className="text-2xl font-extrabold text-[#0F172A]">
+                  Tus productos de la compra anterior
+                </h2>
+                <p className="text-lg text-slate-700">
+                  Agrégalos con un solo toque para ahorrar tiempo.
+                </p>
+              </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {AUTONOMOUS_CATALOG.map((product) => {
-                const qty = getProductQty(product.id);
-                return (
-                  <article
-                    key={product.id}
-                    className={`bg-white rounded-2xl border-2 p-4 flex flex-col justify-between gap-3.5 shadow-sm ${
-                      qty > 0 ? 'border-[#15803D]' : 'border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <ProductVisual
-                        type={product.visualType}
-                        alt={product.name}
-                        className="w-24 h-24"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-2xl font-extrabold text-[#0F172A] leading-tight">
-                          {product.name}
-                        </h3>
-                        <p className="text-lg text-slate-700 mt-0.5 leading-snug">
-                          {product.detail}
-                        </p>
-                        <p className="text-3xl font-extrabold text-[#15803D] mt-1">
-                          {formatCLP(product.price)}
-                        </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {FAVORITES_PRODUCTS.map((product) => {
+                  const added = isInCart(product.id);
+                  return (
+                    <article
+                      key={product.id}
+                      className={`bg-white rounded-2xl border-2 p-4 flex flex-col justify-between gap-3 ${
+                        added ? 'border-[#15803D] bg-green-50/40' : 'border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <ProductVisual
+                          type={product.visualType}
+                          emoji={product.emoji}
+                          alt={product.name}
+                          className="w-20 h-20"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-xl font-extrabold text-[#0F172A] leading-tight">
+                            {product.name}
+                          </h3>
+                          <p className="text-base text-slate-700">{product.detail}</p>
+                          <p className="text-2xl font-extrabold text-[#15803D] mt-0.5">
+                            {formatCLP(product.price)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
 
-                    {qty === 0 ? (
                       <button
                         type="button"
-                        onClick={() => addToCart(product, 1)}
-                        className="inline-flex items-center justify-center gap-2 w-full min-h-[56px] px-4 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xl font-extrabold transition-colors"
+                        onClick={() => handleToggleFavorite(product)}
+                        aria-pressed={added}
+                        className={`inline-flex items-center justify-center gap-2 w-full min-h-[56px] px-4 rounded-xl text-lg font-extrabold border-2 transition-colors ${
+                          added
+                            ? 'bg-green-100 hover:bg-green-200 text-[#14532D] border-[#15803D]'
+                            : 'bg-[#15803D] hover:bg-[#14532D] text-white border-[#15803D]'
+                        }`}
                       >
-                        <Plus className="w-6 h-6 shrink-0" aria-hidden="true" />
-                        <span>Agregar</span>
-                      </button>
-                    ) : (
-                      <div className="flex flex-col gap-2">
-                        <div className="rounded-xl bg-green-100 border-2 border-[#15803D] px-3 py-1.5 text-center text-lg font-extrabold text-[#14532D]">
-                          En tu carro: {qty} {qty === 1 ? 'unidad' : 'unidades'}
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(product.id, -1)}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[56px] px-3 rounded-xl bg-white hover:bg-slate-100 text-[#0F172A] border-2 border-[#0F172A] text-lg font-bold transition-colors"
-                          >
-                            <Minus className="w-6 h-6 shrink-0" aria-hidden="true" />
-                            <span>Quitar 1</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(product.id, 1)}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[56px] px-3 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-lg font-bold transition-colors"
-                          >
+                        {added ? (
+                          <>
+                            <Check className="w-6 h-6 shrink-0" aria-hidden="true" />
+                            <span>Agregado ✓</span>
+                          </>
+                        ) : (
+                          <>
                             <Plus className="w-6 h-6 shrink-0" aria-hidden="true" />
-                            <span>Sumar 1</span>
-                          </button>
+                            <span>Agregar</span>
+                          </>
+                        )}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Bloque 2: Catálogo general */}
+            <section aria-labelledby="catalogo-general-titulo" className="flex flex-col gap-3">
+              <div>
+                <h2 id="catalogo-general-titulo" className="text-2xl font-extrabold text-[#0F172A]">
+                  Más productos del supermercado
+                </h2>
+                <p className="text-lg text-slate-700">
+                  Toca el botón verde para sumar cualquier producto a tu carro.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {FEATURED_CATALOG.map((product) => {
+                  const qty = getProductQty(product.id);
+                  return (
+                    <article
+                      key={product.id}
+                      className={`bg-white rounded-2xl border-2 p-4 flex flex-col justify-between gap-3.5 shadow-sm ${
+                        qty > 0 ? 'border-[#15803D]' : 'border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-4">
+                        <ProductVisual
+                          type={product.visualType}
+                          emoji={product.emoji}
+                          alt={product.name}
+                          className="w-24 h-24"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-2xl font-extrabold text-[#0F172A] leading-tight">
+                            {product.name}
+                          </h3>
+                          <p className="text-lg text-slate-700 mt-0.5 leading-snug">
+                            {product.detail}
+                          </p>
+                          <p className="text-3xl font-extrabold text-[#15803D] mt-1">
+                            {formatCLP(product.price)}
+                          </p>
                         </div>
                       </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
+
+                      {qty === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => addToCart(product, 1)}
+                          className="inline-flex items-center justify-center gap-2 w-full min-h-[56px] px-4 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-xl font-extrabold transition-colors"
+                        >
+                          <Plus className="w-6 h-6 shrink-0" aria-hidden="true" />
+                          <span>Agregar</span>
+                        </button>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          <div className="rounded-xl bg-green-100 border-2 border-[#15803D] px-3 py-1.5 text-center text-lg font-extrabold text-[#14532D]">
+                            En tu carro: {qty} {qty === 1 ? 'unidad' : 'unidades'}
+                          </div>
+                          <div className="grid grid-cols-2 gap-3">
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(product.id, -1)}
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[56px] px-3 rounded-xl bg-white hover:bg-slate-100 text-[#0F172A] border-2 border-[#0F172A] text-lg font-bold transition-colors"
+                            >
+                              <Minus className="w-6 h-6 shrink-0" aria-hidden="true" />
+                              <span>Quitar 1</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(product.id, 1)}
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[56px] px-3 rounded-xl bg-[#15803D] hover:bg-[#14532D] text-white text-lg font-bold transition-colors"
+                            >
+                              <Plus className="w-6 h-6 shrink-0" aria-hidden="true" />
+                              <span>Sumar 1</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
           </div>
 
           {/* Panel lateral de carro visible en computador (lg+) */}

@@ -17,6 +17,54 @@
     color: #0F172A;
   }
 
+  /* Escalado de letra accesible desde la barra superior (escala toda la app con rem) */
+  html:has(body[data-font-scale="large"]) {
+    font-size: 18px;
+  }
+
+  html:has(body[data-font-scale="xlarge"]) {
+    font-size: 20px;
+  }
+
+  /* Modo Alto Contraste (WCAG 2.1 AAA) */
+  body[data-contrast="high"] {
+    background-color: #000000 !important;
+    color: #FFFFFF !important;
+  }
+
+  body[data-contrast="high"] .bg-white,
+  body[data-contrast="high"] .bg-\[\#F8FAFC\],
+  body[data-contrast="high"] .bg-slate-100,
+  body[data-contrast="high"] .bg-slate-200,
+  body[data-contrast="high"] .bg-blue-50,
+  body[data-contrast="high"] .bg-green-50,
+  body[data-contrast="high"] .bg-amber-50,
+  body[data-contrast="high"] .bg-red-50 {
+    background-color: #0A0A0A !important;
+    color: #FFFFFF !important;
+    border-color: #FFE600 !important;
+  }
+
+  body[data-contrast="high"] .text-\[\#0F172A\],
+  body[data-contrast="high"] .text-slate-700,
+  body[data-contrast="high"] .text-\[\#15803D\],
+  body[data-contrast="high"] .text-\[\#14532D\],
+  body[data-contrast="high"] .text-\[\#1E40AF\] {
+    color: #FFFFFF !important;
+  }
+
+  body[data-contrast="high"] .bg-\[\#15803D\],
+  body[data-contrast="high"] .bg-\[\#1E40AF\] {
+    background-color: #FFE600 !important;
+    color: #000000 !important;
+    border-color: #FFFFFF !important;
+  }
+
+  body[data-contrast="high"] .bg-\[\#15803D\] *,
+  body[data-contrast="high"] .bg-\[\#1E40AF\] * {
+    color: #000000 !important;
+  }
+
   /* Anillo de foco de alto contraste para teclado y tecnologías asistivas (WCAG 2.1 AAA) */
   :focus-visible {
     outline: 4px solid #1E40AF;
