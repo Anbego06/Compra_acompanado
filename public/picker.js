@@ -68,6 +68,12 @@
           ? `✅ El adulto mayor aceptó el reemplazo para ${p ? p.name : 'el producto'}`
           : `✖ El adulto mayor rechazó el reemplazo para ${p ? p.name : 'el producto'}`);
       }
+      if (ev && ev.type === 'mirror-reply') {
+        const p = byId(ev.productId);
+        toast(ev.accepted
+          ? `✅ El adulto mayor agregó ${ev.quantity || 1} × ${p ? p.name : 'el producto'} a su carro`
+          : `✖ El adulto mayor decidió no llevar ${p ? p.name : 'el producto'}`);
+      }
     },
     onSignal: data => {
       callCtrl && callCtrl.handleSignal(data);
@@ -89,17 +95,11 @@
 
   function scanProduct(product, qty = 1, source = 'escáner') {
     if (!product) return;
-    const id = String(product.id);
-    const cur = state.items[id] || { qty: 0, status: 'collected', replacement: null };
-    state.items[id] = {
-      qty: Math.min(20, (cur.qty || 0) + qty),
-      status: 'collected',
-      replacement: null
-    };
+    // Solo mostramos el producto en la pantalla del adulto mayor ("Interfaz Espejo")
+    // sin sumarlo todavía al carro; así nunca se acumulan toques repetidos antes de que el cliente acepte.
     beep();
-    pushState();
-    sync.sendEvent({ type: 'scanned', productId: product.id, qty, source });
-    toast(`📦 Agregado (${source}): ${product.name}`);
+    sync.sendEvent({ type: 'scanned', productId: product.id, qty: 1, source });
+    toast(`📲 Mostrando al adulto mayor (${source}): ${product.name}`);
   }
 
   /* ============ SALA ============ */
@@ -237,7 +237,7 @@
             <small>${p.unit} · EAN ${p.ean}</small>
           </div>
         </div>
-        <button class="p-btn primary" data-pick="${p.id}">📦 Agregar</button>
+        <button class="p-btn primary" data-pick="${p.id}">📲 Mostrar al cliente</button>
       </div>`).join('') || '<p class="muted">Sin productos que coincidan.</p>';
   }
 

@@ -664,14 +664,42 @@ export function ShoppingSessionProvider({ children }) {
   const acceptMirrorProduct = useCallback(
     (quantity) => {
       if (!activeMirrorProduct) return;
-      addToCart(activeMirrorProduct, quantity);
+      const id = String(activeMirrorProduct.id);
+      const prev = roomItemsRef.current;
+      const existing = prev[id];
+      const nextItems = {
+        ...prev,
+        [id]: {
+          qty: Math.min(20, (existing?.qty || 0) + quantity),
+          status: 'collected',
+          replacement: null,
+        },
+      };
+      setRoomItems(nextItems);
+      broadcastRoomState(nextItems);
+      if (syncRef.current) {
+        syncRef.current.sendEvent({
+          type: 'mirror-reply',
+          productId: Number(id),
+          accepted: true,
+          quantity,
+        });
+      }
+      setStatusMessage(`Se agregó ${quantity} × ${activeMirrorProduct.name} a tu carro.`);
       setActiveMirrorProduct(null);
     },
-    [activeMirrorProduct, addToCart]
+    [activeMirrorProduct, broadcastRoomState]
   );
 
   const dismissMirrorProduct = useCallback(() => {
     if (activeMirrorProduct) {
+      if (syncRef.current) {
+        syncRef.current.sendEvent({
+          type: 'mirror-reply',
+          productId: Number(activeMirrorProduct.id),
+          accepted: false,
+        });
+      }
       setStatusMessage(`No agregaste ${activeMirrorProduct.name}.`);
     }
     setActiveMirrorProduct(null);
