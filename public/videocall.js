@@ -1,10 +1,12 @@
-﻿/* SuperAmigo · Videollamada unidireccional en video (solo el Picker transmite cámara; audio bidireccional) */
+/* SuperAmigo · Videollamada unidireccional en video (solo el Picker transmite cámara; audio bidireccional) */
 (function (global) {
   'use strict';
 
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
   ];
 
   function isHttpsReady() {

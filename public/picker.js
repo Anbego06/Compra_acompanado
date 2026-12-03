@@ -432,7 +432,8 @@
     if (!token) return;
 
     try {
-      const res = await fetch('/api/auth/me', {
+      const apiBase = sync.getBackendUrl();
+      const res = await fetch(`${apiBase}/api/auth/me`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) return;

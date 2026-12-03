@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { DEFAULT_ROOM_ID, SHOPPING_MODES } from '../constants/appConfig';
+import { apiUrl, DEFAULT_ROOM_ID, SHOPPING_MODES } from '../constants/appConfig';
 import { findProductById, MIRROR_DEMO_QUEUE } from '../data/products';
 
 const ShoppingSessionContext = createContext(null);
@@ -143,7 +143,7 @@ export function ShoppingSessionProvider({ children }) {
   // Verificar estado de Neon y sesión existente al abrir la página
   const refreshAuthStatus = useCallback(async () => {
     try {
-      const dbRes = await fetch('/api/db-status');
+      const dbRes = await fetch(apiUrl('/api/db-status'));
       if (dbRes.ok) {
         const dbData = await dbRes.json();
         setNeonStatus({
@@ -181,7 +181,7 @@ export function ShoppingSessionProvider({ children }) {
     }
 
     try {
-      const meRes = await fetch('/api/auth/me', {
+      const meRes = await fetch(apiUrl('/api/auth/me'), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (meRes.ok) {
@@ -205,7 +205,7 @@ export function ShoppingSessionProvider({ children }) {
   }, [refreshAuthStatus]);
 
   const loginWithNeon = useCallback(async ({ email, password }) => {
-    const res = await fetch('/api/auth/login', {
+    const res = await fetch(apiUrl('/api/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -236,7 +236,7 @@ export function ShoppingSessionProvider({ children }) {
   }, [roomId]);
 
   const registerWithNeon = useCallback(async ({ fullName, email, password, role, pickerCode, defaultRoom }) => {
-    const res = await fetch('/api/auth/register', {
+    const res = await fetch(apiUrl('/api/auth/register'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fullName, email, password, role, pickerCode, defaultRoom }),

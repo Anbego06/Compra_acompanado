@@ -29,9 +29,27 @@ const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
+// Permitir peticiones desde el frontend en Vercel (CORS para /api/* y archivos estáticos)
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 // Servir aplicación React compilada (dist/) y archivos de la vista Picker (public/)
 app.use(express.static(path.join(__dirname, 'dist')));
 app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'comprapaso-backend',
+    neon: getDbStatus(),
+    message: 'Backend CompraPaso activo. Usa el frontend en Vercel o compila con "npm run build".',
+  });
+});
 
 /* ============================================================================
    API DE SALUD Y ESTADO DE NEON
