@@ -1,4 +1,4 @@
-/* SuperAmigo · Catálogo compartido con códigos de barras simulados (EAN-13) */
+﻿/* SuperAmigo · Catálogo compartido con códigos de barras simulados (EAN-13) */
 (function (global) {
   'use strict';
 

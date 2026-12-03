@@ -1,4 +1,4 @@
-/* SuperAmigo · Sincronización en tiempo real (Socket.io + fallback local BroadcastChannel) */
+﻿/* SuperAmigo · Sincronización en tiempo real (Socket.io + fallback local BroadcastChannel) */
 (function (global) {
   'use strict';
 

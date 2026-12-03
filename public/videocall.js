@@ -1,4 +1,4 @@
-/* SuperAmigo · Videollamada unidireccional en video (solo el Picker transmite cámara; audio bidireccional) */
+﻿/* SuperAmigo · Videollamada unidireccional en video (solo el Picker transmite cámara; audio bidireccional) */
 (function (global) {
   'use strict';
 
